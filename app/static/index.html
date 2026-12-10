@@ -89,7 +89,6 @@
         <div><label>&nbsp;</label><select id="resEsMode"></select></div>
       </div>
       <label style="margin-top:10px"><input type="checkbox" id="resRestart" style="width:auto"> <span data-i18n="res.restart">restart EmulationStation after applying</span></label>
-      <div id="resCurrent" class="dim" style="margin-top:6px"></div>
       <button class="btn" id="btnResApply" data-i18n="res.apply">Apply resolution</button>
     </div>
     <div class="card">
@@ -273,7 +272,7 @@ en:{
   "res.title":"Resolution / video output",
   "res.help":"Real modes detected on the box (wlr-randr of the labwc session). ES uses es.resolution; games use global.videomode. A batocera.conf backup is created automatically before writing — if the TV goes black, revert under Configuration → Backups (the app stays reachable via SSH).",
   "res.output":"Output","res.mode":"Mode (emulator)","res.es":"ES resolution","res.custom":"custom ↑","res.forEs":" for ES","res.inConf":"(in batocera.conf)",
-  "res.restart":"restart EmulationStation after applying","res.apply":"Apply resolution","res.current":"Current in batocera.conf: videomode=",
+  "res.restart":"restart EmulationStation after applying","res.apply":"Apply resolution",
   "res.confirm":"Write {body} to batocera.conf (automatic backup first)? If the TV goes black, revert under Configuration → Backups.",
   "audio.title":"Audio","audio.device":"Device","audio.volume":"Volume (0-100)","audio.apply":"Apply audio","audio.applied":"Audio applied: ",
   "logs.title":"Logs","logs.file":"File","logs.read":"Read log",
@@ -321,7 +320,7 @@ pt:{
   "res.title":"Resolução / saída de vídeo",
   "res.help":"Modos reais detectados na caixa (wlr-randr da sessão labwc). O ES usa es.resolution; jogos usam global.videomode. Um backup do batocera.conf é criado automaticamente antes de gravar — se a TV ficar preta, reverta em Configuração → Backups (a app continua acessível via SSH).",
   "res.output":"Saída","res.mode":"Modo (emulador)","res.es":"Resolução do ES","res.custom":"personalizada ↑","res.forEs":" p/ ES","res.inConf":"(no batocera.conf)",
-  "res.restart":"reiniciar o EmulationStation depois de aplicar","res.apply":"Aplicar resolução","res.current":"Atual no batocera.conf: videomode=",
+  "res.restart":"reiniciar o EmulationStation depois de aplicar","res.apply":"Aplicar resolução",
   "res.confirm":"Gravar {body} no batocera.conf (com backup automático antes)? Se a TV ficar sem imagem, reverta em Configuração → Backups.",
   "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume (0-100)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ",
   "logs.title":"Logs","logs.file":"Arquivo","logs.read":"Ler log",
@@ -442,7 +441,6 @@ async function loadSystem(){
       if(confEs)$('#resEs').value=confEs;
     };
     selO.onchange=fillModes; fillModes();
-    $('#resCurrent').textContent=t('res.current')+esc(r.current['global.videomode']||'(auto)')+' · es.resolution='+esc(r.current['es.resolution']||'(auto)')+' · '+esc(t('res.output'))+'='+esc(r.current['global.videooutput']||'(auto)');
     $('#resEsMode').onchange=e=>{if(e.target.value!=='custom')$('#resEs').value=e.target.value;};
   }catch(e){toast('Resolutions: '+e.message,'err');}
   try{
