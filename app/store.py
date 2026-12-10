@@ -71,6 +71,12 @@ class Store:
                                 (install_id,)).fetchone()
         return self._row(row) if row else None
 
+    def find_by_sha(self, platform: str, sha256: str) -> dict | None:
+        row = self.conn.execute(
+            "SELECT * FROM installs WHERE platform=? AND sha256=? ORDER BY id DESC LIMIT 1",
+            (platform, sha256)).fetchone()
+        return self._row(row) if row else None
+
     def list_installs(self, limit: int = 100) -> list[dict]:
         rows = self.conn.execute(
             "SELECT * FROM installs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()

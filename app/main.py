@@ -704,17 +704,74 @@ SWITCH_TARGETS = {
 }
 
 
-def _run_install(platform: str, src: Path, title_id: str | None, game: str | None) -> dict:
-    def _sha256(p: Path) -> str:
-        h = hashlib.sha256()
-        with open(p, "rb") as fh:
-            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-                h.update(chunk)
-        return h.hexdigest()
+def _sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
+
+_INSTALLED_STATUSES = {"installed-verified", "installed-unverified", "copied-unverified"}
+
+
+def _already_installed(platform: str, src: Path, title_id: str | None) -> tuple[bool, str]:
+    """True if this exact file was already installed.
+
+    Layer 1: ledger hit on (platform, sha256) with a successful status.
+    Layer 2 (Switch): every .nca/.tik/.cert of the container already sits
+    in the emulator's registered dir with identical size (and identical
+    CNMT hash when present) - covers installs done via the emulator GUI.
+    """
+    rec = store.find_by_sha(platform, _sha256_file(src))
+    if rec and rec["status"] in _INSTALLED_STATUSES:
+        return True, f"already installed by this app (#{rec['id']}, {rec['status']})"
+    if platform in SWITCH_TARGETS:
+        target = SWITCH_TARGETS[platform]
+        try:
+            entries = parsers.parse_container(src)
+        except Exception:
+            return False, ""
+        wanted = [e for e in entries if e.name.endswith((".nca", ".tik", ".cert"))]
+        if not wanted:
+            return False, ""
+        for e in wanted:
+            name = Path(e.name).name
+            found = False
+            for cand in {name, name.lower()}:
+                rc, out, _ = ssh(f"stat -c%s '{target}/{cand}' 2>/dev/null")
+                if rc == 0 and out.strip() == str(e.size):
+                    found = True
+                    break
+            if not found:
+                return False, ""
+        cnmt = next((e for e in wanted if e.name.endswith(".cnmt.nca")), None)
+        if cnmt is not None:
+            h = hashlib.sha256()
+            with open(src, "rb") as fh:
+                fh.seek(cnmt.offset)
+                remaining = cnmt.size
+                while remaining > 0:
+                    chunk = fh.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        break
+                    h.update(chunk)
+                    remaining -= len(chunk)
+            cname = Path(cnmt.name).name
+            for cand in {cname, cname.lower()}:
+                rc, out, _ = ssh(f"sha256sum '{target}/{cand}' 2>/dev/null | cut -d' ' -f1")
+                if rc == 0 and out.strip() == h.hexdigest():
+                    break
+            else:
+                return False, ""
+        return True, "all files already present in the emulator registered dir (identical)"
+    return False, ""
+
+
+def _run_install(platform: str, src: Path, title_id: str | None, game: str | None) -> dict:
     install_id = store.add_install(
         platform=platform, title_id=title_id, game=game,
-        filename=src.name, sha256=_sha256(src), size=src.stat().st_size,
+        filename=src.name, sha256=_sha256_file(src), size=src.stat().st_size,
         status="running", detail="installation started", staging=str(src))
     if platform == "rpcs3":
         return _install_rpcs3(install_id, src, title_id)
@@ -787,9 +844,15 @@ def _batch_worker(job_id: str, platform: str, files: list[dict]) -> None:
         job["current"] = f["path"]
         try:
             src, analysis = _fetch_smb_to_staging(f["path"])
-            result = _run_install(platform, src, analysis.get("title_id"), Path(f["path"]).name)
-            job["results"].append({"path": f["path"], "status": result.get("status", "done"),
-                                   "install_id": result.get("id")})
+            installed, reason = _already_installed(platform, src, analysis.get("title_id"))
+            if installed:
+                src.unlink(missing_ok=True)
+                job["results"].append({"path": f["path"], "status": "skipped-already-installed",
+                                       "detail": reason})
+            else:
+                result = _run_install(platform, src, analysis.get("title_id"), Path(f["path"]).name)
+                job["results"].append({"path": f["path"], "status": result.get("status", "done"),
+                                       "install_id": result.get("id")})
         except Exception as exc:
             job["results"].append({"path": f["path"], "status": "failed", "error": str(exc)[:300]})
         job["done"] += 1

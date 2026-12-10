@@ -12,27 +12,26 @@ import parsers
 
 
 def make_pfs0(entries: dict[str, bytes]) -> bytes:
+    """Build a spec-layout PFS0: 16B header, 24B entries, string table, data."""
     names = list(entries)
-    header_size = 16
+    strtab = bytearray()
+    str_offs = {}
     for name in names:
-        header_size += 24 + ((len(name) + 1 + 3) & ~3)
+        str_offs[name] = len(strtab)
+        strtab += name.encode() + b"\x00"
+    header_size = 16 + len(names) * 24 + len(strtab)
     out = bytearray()
     out += b"PFS0"
-    out += struct.pack("<II", len(names), header_size)
-    out += struct.pack("<I", 0)
+    out += struct.pack("<III", len(names), len(strtab), 0)
     offset = 0
-    blobs = []
     for name in names:
-        data = entries[name]
-        out += struct.pack("<QQII", offset, len(data), 0, 0)
-        nb = name.encode() + b"\x00"
-        nb += b"\x00" * ((4 - (24 + len(nb)) % 4) % 4)
-        out += nb
-        blobs.append(data)
-        offset += len(data)
-    assert len(out) == header_size, (len(out), header_size)
-    for data in blobs:
-        out += data
+        out += struct.pack("<QQII", offset, len(entries[name]), str_offs[name], 0)
+        offset += len(entries[name])
+    assert len(out) == header_size - len(strtab)
+    out += strtab
+    assert len(out) == header_size
+    for name in names:
+        out += entries[name]
     return bytes(out)
 
 
@@ -138,6 +137,22 @@ class TestConf(unittest.TestCase):
         b = conf_mod.ConfFile(self.SAMPLE.replace("en_US", "pt_BR"))
         diff = a.diff(b)
         self.assertEqual(diff, [{"key": "system.language", "from": "en_US", "to": "pt_BR"}])
+
+
+class TestStore(unittest.TestCase):
+    def test_find_by_sha(self):
+        import tempfile as _tf
+        from store import Store
+        with _tf.TemporaryDirectory() as td:
+            s = Store(Path(td) / "ledger.sqlite")
+            rid = s.add_install(platform="switch-eden", title_id="0100",
+                                filename="x.nsp", sha256="abc123", size=10,
+                                status="copied-unverified")
+            got = s.find_by_sha("switch-eden", "abc123")
+            self.assertIsNotNone(got)
+            self.assertEqual(got["id"], rid)
+            self.assertIsNone(s.find_by_sha("rpcs3", "abc123"))
+            self.assertIsNone(s.find_by_sha("switch-eden", "nope"))
 
 
 if __name__ == "__main__":

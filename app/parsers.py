@@ -3,6 +3,14 @@
 - PS3 PKG: extract content/title ID by scanning the header for a
   [A-Z]{4}[0-9]{5} title ID (e.g. BLES80636, NPUA80636).
 - Switch NSP (PFS0) / XCI (HFS0): list and extract .nca entries.
+  Layout per hactool (SciresM):
+    header 16B: magic, num_files, string_table_size, reserved
+    entries: PFS0 24B each (offset u64, size u64, string_offset u32,
+             reserved u32); HFS0 64B each (offset, size,
+             string_offset, hashed_size, reserved u64, hash[32])
+    string table right after the entries; names are NUL-terminated
+    strings addressed by string_offset.
+    data starts at 16 + num*entry_size + string_table_size.
 - PARAM.SFO: minimal reader for TITLE_ID / TITLE / APP_VER / VERSION.
 """
 from __future__ import annotations
@@ -21,7 +29,6 @@ def pkg_title_id(data_head: bytes, filename: str = "") -> str | None:
     m = TITLE_ID_RE.search(filename)
     if m:
         return m.group(0)
-    # Content IDs look like UP9000-NPUA80636_00-<hash>; scan printable runs.
     for m in TITLE_ID_RE.finditer(data_head.decode("latin1", "ignore")):
         return m.group(0)
     return None
@@ -42,61 +49,46 @@ class ContainerEntry:
         return f"ContainerEntry({self.name!r}, @{self.offset}, {self.size})"
 
 
-def _align4(n: int) -> int:
-    return (n + 3) & ~3
+def _cstr(table: bytes, offset: int) -> str:
+    end = table.find(b"\x00", offset)
+    if end < 0:
+        end = len(table)
+    return table[offset:end].decode("utf-8", "replace")
 
 
 def _parse_pfs0_header(f) -> list[ContainerEntry]:
     f.seek(0)
-    magic = f.read(4)
-    if magic != b"PFS0":
+    if f.read(4) != b"PFS0":
         raise ValueError("not a PFS0 container")
-    num, header_size = struct.unpack("<II", f.read(8))
+    num, strtab_size = struct.unpack("<II", f.read(8))
     f.read(4)  # reserved
-    entries: list[ContainerEntry] = []
+    raw = []
     for _ in range(num):
         offset, size = struct.unpack("<QQ", f.read(16))
-        f.read(8)  # id + reserved
-        name_bytes = bytearray()
-        while True:
-            ch = f.read(1)
-            if not ch or ch == b"\x00":
-                break
-            name_bytes += ch
-        # name is padded to 4-byte alignment inside entry area; the padding
-        # NUL bytes are part of the entry: we already stopped at first NUL,
-        # so skip the remaining pad bytes relative to entry start.
-        name = name_bytes.decode("utf-8", "replace")
-        consumed = 24 + len(name_bytes) + 1
-        pad = _align4(consumed) - consumed
-        if pad:
-            f.read(pad)
-        entries.append(ContainerEntry(name, header_size + offset, size))
-    return entries
+        str_off, _reserved = struct.unpack("<II", f.read(8))
+        raw.append((offset, size, str_off))
+    strtab = f.read(strtab_size)
+    header_size = 16 + num * 24 + strtab_size
+    return [ContainerEntry(_cstr(strtab, so), header_size + off, size)
+            for off, size, so in raw]
 
 
 def _parse_hfs0_at(f, base: int) -> tuple[list[ContainerEntry], int]:
     f.seek(base)
     if f.read(4) != b"HFS0":
         raise ValueError("not an HFS0 header")
-    num, header_size = struct.unpack("<II", f.read(8))
-    f.read(4)
-    entries: list[ContainerEntry] = []
+    num, strtab_size = struct.unpack("<II", f.read(8))
+    f.read(4)  # reserved
+    raw = []
     for _ in range(num):
         offset, size = struct.unpack("<QQ", f.read(16))
-        f.read(8)  # id + reserved
-        name_bytes = bytearray()
-        while True:
-            ch = f.read(1)
-            if not ch or ch == b"\x00":
-                break
-            name_bytes += ch
-        name = name_bytes.decode("utf-8", "replace")
-        consumed = 24 + len(name_bytes) + 1
-        pad = _align4(consumed) - consumed
-        if pad:
-            f.read(pad)
-        entries.append(ContainerEntry(name, base + header_size + offset, size))
+        str_off = struct.unpack("<I", f.read(4))[0]
+        f.read(4 + 8 + 32)  # hashed_size, reserved, hash[32]
+        raw.append((offset, size, str_off))
+    strtab = f.read(strtab_size)
+    header_size = 16 + num * 64 + strtab_size
+    entries = [ContainerEntry(_cstr(strtab, so), base + header_size + off, size)
+               for off, size, so in raw]
     return entries, header_size
 
 

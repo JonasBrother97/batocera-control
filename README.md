@@ -78,8 +78,11 @@ python3 -m unittest discover -s tests   # parsers (PKG/PFS0/SFO) + conf/redaçã
 
 Integração foi testada contra a caixa real: descoberta completa, chave SSH,
 redação de segredos, apply+backup+rollback de config, upload+install+rollback
-RPCS3 (PKG sintético inválido → `staged-unverified`, esperado) e Switch
-(NSP sintético → cópia no `registered` do Eden → rollback limpo).
+RPCS3 (PKG sintético inválido → `staged-unverified`, esperado), Switch
+(NSP sintético → cópia no `registered` do Eden → rollback limpo), fetch SMB
+do DLC real do MK8 (install → detecção de já-instalado → rollback) e leitura
+do header PFS0 real do update de 4,86 GB do MK8 (8 entries, tamanhos exatos).
+O parser PFS0/HFS0 segue a spec do hactool (string table separada).
 
 ## Limitações honestas / próximos passos
 
