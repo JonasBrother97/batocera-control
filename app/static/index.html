@@ -272,7 +272,7 @@ en:{
   "sys.confirmReboot":"reboot Batocera","sys.confirmShutdown":"shut down Batocera","sys.confirmRestartEs":"restart EmulationStation",
   "res.title":"Resolution / video output",
   "res.help":"Real modes detected on the box (wlr-randr of the labwc session). ES uses es.resolution; games use global.videomode. A batocera.conf backup is created automatically before writing — if the TV goes black, revert under Configuration → Backups (the app stays reachable via SSH).",
-  "res.output":"Output","res.mode":"Mode (emulator)","res.es":"ES resolution","res.custom":"custom ↑","res.forEs":" for ES",
+  "res.output":"Output","res.mode":"Mode (emulator)","res.es":"ES resolution","res.custom":"custom ↑","res.forEs":" for ES","res.inConf":"(in batocera.conf)",
   "res.restart":"restart EmulationStation after applying","res.apply":"Apply resolution","res.current":"Current in batocera.conf: videomode=",
   "res.confirm":"Write {body} to batocera.conf (automatic backup first)? If the TV goes black, revert under Configuration → Backups.",
   "audio.title":"Audio","audio.device":"Device","audio.volume":"Volume (0-100)","audio.apply":"Apply audio","audio.applied":"Audio applied: ",
@@ -320,7 +320,7 @@ pt:{
   "sys.confirmReboot":"reiniciar o Batocera","sys.confirmShutdown":"desligar o Batocera","sys.confirmRestartEs":"reiniciar o EmulationStation",
   "res.title":"Resolução / saída de vídeo",
   "res.help":"Modos reais detectados na caixa (wlr-randr da sessão labwc). O ES usa es.resolution; jogos usam global.videomode. Um backup do batocera.conf é criado automaticamente antes de gravar — se a TV ficar preta, reverta em Configuração → Backups (a app continua acessível via SSH).",
-  "res.output":"Saída","res.mode":"Modo (emulador)","res.es":"Resolução do ES","res.custom":"personalizada ↑","res.forEs":" p/ ES",
+  "res.output":"Saída","res.mode":"Modo (emulador)","res.es":"Resolução do ES","res.custom":"personalizada ↑","res.forEs":" p/ ES","res.inConf":"(no batocera.conf)",
   "res.restart":"reiniciar o EmulationStation depois de aplicar","res.apply":"Aplicar resolução","res.current":"Atual no batocera.conf: videomode=",
   "res.confirm":"Gravar {body} no batocera.conf (com backup automático antes)? Se a TV ficar sem imagem, reverta em Configuração → Backups.",
   "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume (0-100)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ",
@@ -424,11 +424,22 @@ async function loadSystem(){
     const r=await api('/api/system/resolutions');
     const selO=$('#resOutput'),selM=$('#resMode');
     selO.innerHTML=r.outputs.map(o=>`<option>${esc(o.output)}</option>`).join('');
+    const confVideo=r.current['global.videomode']||'';
+    const confBase=confVideo.split('.')[0]||null;
+    const confEs=r.current['es.resolution']||'';
     const fillModes=()=>{
       const o=r.outputs.find(x=>x.output===selO.value)||r.outputs[0];
       if(!o)return;
-      selM.innerHTML=o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+m.hz+'Hz':''}${m.preferred?' (preferred)':''}${m.current?' (current)':''}</option>`).join('');
-      $('#resEsMode').innerHTML=`<option value="custom">${esc(t('res.custom'))}</option>`+o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${esc(t('res.forEs'))}</option>`).join('');
+      selM.innerHTML=o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+m.hz+'Hz':''}${m.preferred?' (preferred)':''}${m.current?' (current)':''}${confBase&&m.mode===confBase?' '+esc(t('res.inConf')):''}</option>`).join('');
+      // Preselect the mode stored in batocera.conf (prefer the wlr current entry on ties).
+      if(confBase){
+        const exact=o.modes.find(m=>m.mode===confBase&&m.current)||o.modes.find(m=>m.mode===confBase);
+        if(exact)selM.value=exact.mode;
+      }
+      $('#resEsMode').innerHTML=(confEs?`<option value="${esc(confEs)}" selected>${esc(confEs)} ${esc(t('res.inConf'))}</option>`:'')
+        +`<option value="custom">${esc(t('res.custom'))}</option>`
+        +o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${esc(t('res.forEs'))}</option>`).join('');
+      if(confEs)$('#resEs').value=confEs;
     };
     selO.onchange=fillModes; fillModes();
     $('#resCurrent').textContent=t('res.current')+esc(r.current['global.videomode']||'(auto)')+' · es.resolution='+esc(r.current['es.resolution']||'(auto)')+' · '+esc(t('res.output'))+'='+esc(r.current['global.videooutput']||'(auto)');
