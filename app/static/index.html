@@ -145,7 +145,7 @@
       <h3 id="gamesTitle"></h3>
       <div id="gamesList" class="dim">—</div>
     </div>
-    <div class="card">
+    <div class="card" id="ps3Card" style="display:none">
       <h2 data-i18n="lib.ps3Installed">PS3 — installed titles (RPCS3)</h2>
       <div id="ps3Installed"><span class="dim" data-i18n="common.loading">loading…</span></div>
       <h3 data-i18n="lib.ps3Patches">RPCS3 patches (inventory)</h3>
@@ -532,11 +532,15 @@ async function loadBiblio(){
     document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=async()=>{
       document.querySelectorAll('[data-sys]').forEach(x=>x.classList.remove('on'));ch.classList.add('on');
       $('#gamesTitle').textContent=ch.dataset.sys;$('#gamesList').textContent=t('common.loading');
+      $('#ps3Card').style.display=ch.dataset.sys==='ps3'?'block':'none';
+      if(ch.dataset.sys==='ps3')loadPs3Card();
       try{const g=await api('/api/games/'+ch.dataset.sys);
         $('#gamesList').innerHTML=g.games.length?'<ul>'+g.games.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':`<span class="dim">${esc(t('lib.empty'))}</span>`;
       }catch(e){$('#gamesList').textContent=e.message;}
     });
   }catch(e){toast(e.message,'err');}
+}
+async function loadPs3Card(){
   try{
     const p=await api('/api/ps3/installed');
     $('#ps3Installed').innerHTML=p.titles.length
