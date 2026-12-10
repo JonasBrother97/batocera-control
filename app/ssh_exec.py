@@ -1,0 +1,127 @@
+"""SSH/SCP execution against the Batocera box.
+
+Auth modes:
+- key (preferred): generated ed25519 keypair in /data/ssh, installed once
+  with the bootstrap password (default Batocera root/linux) and then used
+  passwordless. The bootstrap password is never stored on disk except in
+  the optional settings password field (0600) if the user insists.
+- password: SSH_ASKPASS with a temp script under /data/tmp (0700 dir),
+  used only for the one-time key install and as fallback.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DATA_DIR = Path(os.environ.get("BATOCERA_CONTROL_DATA", "/data"))
+SSH_DIR = DATA_DIR / "ssh"
+TMP_DIR = DATA_DIR / "tmp"
+
+# Labwc (Wayland compositor) session on Batocera 44: socket at /run/wayland-0.
+LABWC_ENV = "WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run"
+
+
+@dataclass
+class Connection:
+    host: str = "192.168.0.181"
+    user: str = "root"
+    port: int = 22
+    auth: str = "key"  # key | password
+    password: str = ""  # only used in-memory / askpass; redacted everywhere
+    extra: dict = field(default_factory=dict)
+
+
+def ensure_keypair() -> tuple[Path, Path]:
+    SSH_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    priv = SSH_DIR / "id_ed25519"
+    pub = SSH_DIR / "id_ed25519.pub"
+    if not priv.exists():
+        subprocess.run(
+            ["ssh-keygen", "-t", "ed25519", "-N", "", "-f", str(priv),
+             "-C", "batocera-control"],
+            check=True, capture_output=True, timeout=30,
+        )
+        priv.chmod(0o600)
+    return priv, pub
+
+
+def _base_ssh_args(conn: Connection, password: bool) -> tuple[list[str], dict]:
+    args = ["ssh", "-p", str(conn.port),
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+            "-o", "ConnectTimeout=10"]
+    env = dict(os.environ)
+    if password:
+        TMP_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+        askpass = TMP_DIR / "askpass.sh"
+        askpass.write_text("#!/bin/sh\nprintf '%s' \"$BATOCERA_SSH_PASSWORD\"\n")
+        askpass.chmod(0o700)
+        env["SSH_ASKPASS"] = str(askpass)
+        env["SSH_ASKPASS_REQUIRE"] = "force"
+        env["BATOCERA_SSH_PASSWORD"] = conn.password
+        args += ["-o", "BatchMode=no",
+                 "-o", "PreferredAuthentications=password",
+                 "-o", "PubkeyAuthentication=no"]
+    else:
+        priv, _ = ensure_keypair()
+        args += ["-i", str(priv), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"]
+    return args, env
+
+
+def run(conn: Connection, remote_cmd: str, timeout: int = 60,
+        password: bool = False) -> tuple[int, str, str]:
+    args, env = _base_ssh_args(conn, password)
+    args += [f"{conn.user}@{conn.host}", remote_cmd]
+    proc = subprocess.run(args, capture_output=True, text=True,
+                          timeout=timeout, env=env)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def scp_upload(conn: Connection, local: Path, remote: str, timeout: int = 1800) -> None:
+    priv, _ = ensure_keypair()
+    args = ["scp", "-P", str(conn.port),
+            "-o", "BatchMode=yes",
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+            "-i", str(priv), "-o", "IdentitiesOnly=yes",
+            str(local), f"{conn.user}@{conn.host}:{remote}"]
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if proc.returncode != 0:
+        raise RuntimeError(f"scp falhou: {proc.stderr.strip()[-500:]}")
+
+
+def install_public_key(conn: Connection) -> str:
+    """One-time bootstrap: install our public key using password auth."""
+    _, pub = ensure_keypair()
+    pubkey = pub.read_text().strip()
+    # Batocera 44: dropbear reads /userdata/system/.ssh/authorized_keys
+    # (verified empirically; /root/.ssh and /userdata/system/ssh are kept
+    # as harmless fallbacks).
+    remote = (
+        "mkdir -p /root/.ssh /userdata/system/ssh && "
+        "mkdir -p -m 0700 /userdata/system/.ssh && "
+        f"touch /root/.ssh/authorized_keys /userdata/system/ssh/authorized_keys /userdata/system/.ssh/authorized_keys && "
+        f"grep -qxF '{pubkey}' /root/.ssh/authorized_keys || "
+        f"echo '{pubkey}' >> /root/.ssh/authorized_keys; "
+        f"grep -qxF '{pubkey}' /userdata/system/ssh/authorized_keys || "
+        f"echo '{pubkey}' >> /userdata/system/ssh/authorized_keys; "
+        f"grep -qxF '{pubkey}' /userdata/system/.ssh/authorized_keys || "
+        f"echo '{pubkey}' >> /userdata/system/.ssh/authorized_keys; "
+        "chmod 600 /root/.ssh/authorized_keys /userdata/system/ssh/authorized_keys /userdata/system/.ssh/authorized_keys; "
+        "chmod 700 /userdata/system/.ssh; "
+        "echo KEY_INSTALLED"
+    )
+    rc, out, err = run(conn, remote, timeout=30, password=bool(conn.password))
+    if rc != 0 or "KEY_INSTALLED" not in out:
+        raise RuntimeError(f"falha ao instalar chave: {(err or out).strip()[-300:]}")
+    conn.auth = "key"
+    conn.password = ""
+    # Verify passwordless login works.
+    rc, out, err = run(conn, "echo KEY_OK", timeout=15)
+    if "KEY_OK" not in out:
+        raise RuntimeError("chave instalada, mas login sem senha falhou; "
+                           "verifique se o dropbear lê authorized_keys (Fase 0 do README)")
+    return "Chave instalada e login sem senha confirmado."

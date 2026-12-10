@@ -1,0 +1,21 @@
+services:
+  batocera-control:
+    build: .
+    image: batocera-control:local
+    container_name: batocera-control
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    ports:
+      - "8099:8080"
+    environment:
+      BATOCERA_HOST: "192.168.0.181"
+      BATOCERA_USER: "root"
+      # Opcional: defina um token forte antes de expor além da LAN.
+      CONTROL_TOKEN: "${CONTROL_TOKEN:-}"
+    volumes:
+      - ./data:/data
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp

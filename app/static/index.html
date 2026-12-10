@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batocera Control</title>
+<style>
+  :root{--bg:#14161a;--card:#1d2026;--line:#2c3038;--txt:#e8eaed;--dim:#9aa3ad;--acc:#ffb300;--err:#ff6b6b;--ok:#51cf66}
+  *{box-sizing:border-box} body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--txt)}
+  header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  header h1{font-size:19px;margin:0} header .sub{color:var(--dim);font-size:13px}
+  nav{display:flex;gap:6px;padding:10px 20px 0;flex-wrap:wrap}
+  nav button{background:none;border:1px solid var(--line);color:var(--dim);padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
+  nav button.on{color:var(--txt);background:var(--card);border-bottom-color:var(--card)}
+  main{padding:16px 20px 40px;max-width:1100px;margin:0 auto}
+  section.tab{display:none} section.tab.on{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:16px} .card h3{margin:14px 0 8px;font-size:14px;color:var(--acc)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+  .kv{background:#171a1f;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .kv b{display:block;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+  label{display:block;font-size:13px;color:var(--dim);margin:8px 0 3px}
+  input,select{background:#101216;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:8px 10px;width:100%;font-size:14px}
+  input.inline,select.inline{width:auto}
+  button.btn{background:var(--acc);color:#14161a;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer;margin-top:10px}
+  button.btn.secondary{background:#2c3038;color:var(--txt)}
+  button.btn.danger{background:var(--err);color:#14161a}
+  button.btn:disabled{opacity:.5;cursor:wait}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end} .row>div{flex:1;min-width:160px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px} th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{color:var(--dim);font-weight:600} .chip{display:inline-block;background:#2c3038;border-radius:999px;padding:3px 10px;margin:2px;font-size:13px;cursor:pointer;border:1px solid var(--line)}
+  .chip:hover{border-color:var(--acc)} .chip.on{background:var(--acc);color:#14161a;font-weight:600}
+  pre{background:#0d0f12;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:420px;font-size:12.5px;white-space:pre-wrap}
+  .msg{padding:10px 12px;border-radius:8px;margin:10px 0;display:none}
+  .msg.err{display:block;background:#3a1f22;border:1px solid var(--err);color:#ffd7d7}
+  .msg.ok{display:block;background:#1c2b1e;border:1px solid var(--ok);color:#d3f9db}
+  .msg.info{display:block;background:#22262e;border:1px solid var(--line)}
+  .dim{color:var(--dim);font-size:13px} .drop{border:2px dashed var(--line);border-radius:10px;padding:28px;text-align:center;color:var(--dim)}
+  .drop.over{border-color:var(--acc);color:var(--txt)}
+  progress{width:100%;height:14px;margin-top:8px} .status-ok{color:var(--ok)} .status-bad{color:var(--err)}
+  dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;max-width:560px;width:92%}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>🎮 Batocera Control</h1><div class="sub" id="connSummary">carregando conexão…</div></div>
+  <div style="flex:1"></div>
+  <button class="btn secondary" id="btnTest">Testar SSH</button>
+  <button class="btn secondary" id="btnConn">Conexão / chave SSH</button>
+</header>
+<nav id="tabs">
+  <button data-tab="sistema" class="on">Sistema</button>
+  <button data-tab="config">Configuração</button>
+  <button data-tab="biblio">Biblioteca</button>
+  <button data-tab="updates">Updates / DLC</button>
+  <button data-tab="hist">Histórico</button>
+</nav>
+<main>
+  <div id="globalMsg" class="msg"></div>
+
+  <!-- SISTEMA -->
+  <section class="tab on" id="tab-sistema">
+    <div class="card">
+      <h2>Sistema</h2>
+      <div class="grid" id="sysInfo"><span class="dim">carregando…</span></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn secondary" id="btnRestartEs">Reiniciar EmulationStation</button>
+        <button class="btn secondary" id="btnReboot">Reiniciar o Batocera</button>
+        <button class="btn danger" id="btnShutdown">Desligar o Batocera</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Resolução / saída de vídeo</h2>
+      <p class="dim">Modos reais detectados na caixa (wlr-randr da sessão labwc). ES usa <code>es.resolution</code>; jogos usam <code>global.videomode</code>. Backup do <code>batocera.conf</code> é criado automaticamente antes de gravar — se a TV ficar preta, dá pra reverter em Configuração → Backups (via SSH a app continua acessível).</p>
+      <div class="row">
+        <div><label>Saída</label><select id="resOutput"></select></div>
+        <div><label>Modo (emulador)</label><select id="resMode"></select></div>
+        <div><label>Resolução do ES</label><input id="resEs" placeholder="ex.: 1920x1080 ou max-1920x1080"></div>
+        <div><label>&nbsp;</label><select id="resEsMode"><option value="custom">personalizada ↑</option></select></div>
+      </div>
+      <label style="margin-top:10px"><input type="checkbox" id="resRestart" style="width:auto"> reiniciar o EmulationStation depois de aplicar</label>
+      <div id="resCurrent" class="dim" style="margin-top:6px"></div>
+      <button class="btn" id="btnResApply">Aplicar resolução</button>
+    </div>
+    <div class="card">
+      <h2>Áudio</h2>
+      <div class="row">
+        <div><label>Dispositivo</label><select id="audioDev"></select></div>
+        <div><label>Volume (0-100)</label><input id="audioVol" type="number" min="0" max="100"></div>
+      </div>
+      <button class="btn" id="btnAudioApply">Aplicar áudio</button>
+    </div>
+    <div class="card">
+      <h2>Logs</h2>
+      <div class="row">
+        <div><label>Arquivo</label><select id="logSel"><option value="es">ES (emulationstation)</option><option value="display">display</option><option value="rpcs3">rpcs3</option></select></div>
+        <div style="flex:0"><button class="btn secondary" id="btnLog">Ler log</button></div>
+      </div>
+      <pre id="logOut" style="display:none"></pre>
+    </div>
+  </section>
+
+  <!-- CONFIG -->
+  <section class="tab" id="tab-config">
+    <div class="card">
+      <h2>Configuração (<code>batocera.conf</code>)</h2>
+      <p class="dim">Chaves secretas (senhas/tokens) são exibidas redigidas e <b>não</b> podem ser editadas por aqui. Toda gravação faz backup datado na própria caixa antes. Precedência: global → sistema → jogo.</p>
+      <div id="cfgCommon"></div>
+      <h3>Override por sistema</h3>
+      <div class="row">
+        <div><label>Sistema</label><select id="ovSystem"></select></div>
+        <div><label>Opção</label><input id="ovKey" placeholder="core, emulator, ratio, rewind…"></div>
+        <div><label>Valor</label><input id="ovVal" placeholder="ex.: snes9x_next / 16/9 / 1"></div>
+      </div>
+      <h3>Chave arbitrária (allowlist)</h3>
+      <div class="row">
+        <div><label>Chave</label><input id="anyKey" placeholder="global.shaderset"></div>
+        <div><label>Valor (vazio = remover)</label><input id="anyVal" placeholder="none"></div>
+      </div>
+      <button class="btn" id="btnCfgSave">Salvar alterações</button>
+      <div id="cfgDiff"></div>
+      <details style="margin-top:14px"><summary class="dim">Ver todas as chaves ativas (redigidas)</summary><pre id="cfgRaw"></pre></details>
+    </div>
+    <div class="card">
+      <h2>Backups do batocera.conf</h2>
+      <div id="cfgBackups"><span class="dim">carregando…</span></div>
+    </div>
+  </section>
+
+  <!-- BIBLIOTECA -->
+  <section class="tab" id="tab-biblio">
+    <div class="card">
+      <h2>Sistemas / ROMs</h2>
+      <p class="dim"><code>/userdata/roms</code> é compartilhado do homelab (CIFS). Clique num sistema para listar.</p>
+      <div id="sysChips"></div>
+      <h3 id="gamesTitle"></h3>
+      <div id="gamesList" class="dim">nenhum sistema selecionado</div>
+    </div>
+    <div class="card">
+      <h2>PS3 — títulos instalados (RPCS3)</h2>
+      <div id="ps3Installed"><span class="dim">carregando…</span></div>
+      <h3>Patches do RPCS3 (inventário)</h3>
+      <p class="dim">Arquivos em <code>configs/rpcs3/patches/</code> e configs por jogo. Ligar/desligar patch específico ainda é feito no Patch Manager do RPCS3.</p>
+      <pre id="ps3Patches">carregando…</pre>
+    </div>
+  </section>
+
+  <!-- UPDATES -->
+  <section class="tab" id="tab-updates">
+    <div class="card">
+      <h2>Instalar update / DLC (arquivo seu)</h2>
+      <p class="dim">Nada é baixado de terceiros: você envia o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch) e a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.</p>
+      <div class="row">
+        <div><label>Plataforma / emulador</label>
+          <select id="upPlatform">
+            <option value="rpcs3">PS3 — RPCS3 (.pkg/.rap via --installpkg)</option>
+            <option value="switch-eden">Switch — Eden, addon (.nsp/.xci → registered)</option>
+            <option value="switch-ryujinx">Switch — Ryujinx, addon (.nsp/.xci → registered)</option>
+          </select></div>
+        <div><label>Title ID (auto-detectado; confirme se necessário)</label><input id="upTitle" placeholder="BLES80636 ou 0100152000022000"></div>
+        <div><label>Jogo (opcional, p/ histórico)</label><input id="upGame" placeholder="nome do jogo"></div>
+      </div>
+      <div class="drop" id="drop" style="margin-top:14px">Arraste o arquivo aqui ou
+        <input type="file" id="upFile" style="display:inline;width:auto" accept=".pkg,.rap,.nsp,.xci"></div>
+      <progress id="upProg" value="0" max="100" style="display:none"></progress>
+      <div id="upAnalysis"></div>
+      <button class="btn" id="btnInstall" disabled>Instalar na caixa</button>
+      <span class="dim" id="upStatus"></span>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section class="tab" id="tab-hist">
+    <div class="card">
+      <h2>Instalações de update/DLC</h2>
+      <div id="ledger"><span class="dim">carregando…</span></div>
+    </div>
+    <div class="card">
+      <h2>Eventos</h2>
+      <div id="events"></div>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlgConn">
+  <h3 style="margin-top:0">Conexão com o Batocera</h3>
+  <label>Host/IP</label><input id="cHost">
+  <label>Usuário</label><input id="cUser">
+  <label>Porta</label><input id="cPort" type="number">
+  <label>Autenticação</label>
+  <select id="cAuth"><option value="key">chave SSH (recomendado)</option><option value="password">senha</option></select>
+  <label>Chave pública (instale na caixa se o login com chave falhar)</label>
+  <pre id="cPub" style="max-height:90px"></pre>
+  <label>Senha (bootstrap da chave, ou senha permanente se auth=senha)</label>
+  <input id="cPass" type="password" autocomplete="current-password" placeholder="uname: root — padrão do Batocera é 'linux'">
+  <div class="row" style="margin-top:12px">
+    <button class="btn" id="cSave">Salvar</button>
+    <button class="btn secondary" id="cInstallKey">Instalar chave via senha</button>
+    <button class="btn secondary" id="cClose">Fechar</button>
+  </div>
+  <p class="dim">Instalar a chave grava em <code>/root/.ssh/authorized_keys</code> da caixa e testa o login sem senha em seguida.</p>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <h3 id="cfTitle" style="margin-top:0"></h3>
+  <p id="cfBody" class="dim"></p>
+  <div class="row"><button class="btn" id="cfYes">Confirmar</button><button class="btn secondary" id="cfNo">Cancelar</button></div>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+let TOKEN=localStorage.getItem('bcToken')||'';
+function toast(msg,kind='info'){const el=$('#globalMsg');el.className='msg '+kind;el.textContent=msg;el.scrollTop=0;window.scrollTo({top:0,behavior:'smooth'});}
+async function api(path,opts={}){
+  const h={'Content-Type':'application/json'}; if(TOKEN)h['X-Control-Token']=TOKEN;
+  const r=await fetch(path,{...opts,headers:{...h,...(opts.headers||{})}});
+  if(r.status===401){const t=prompt('Token da app (CONTROL_TOKEN):');if(t){localStorage.setItem('bcToken',t);TOKEN=t;return api(path,opts);}throw new Error('token inválido');}
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(data.error||('HTTP '+r.status));
+  return data;
+}
+function confirmDlg(title,body){return new Promise(res=>{
+  $('#cfTitle').textContent=title;$('#cfBody').textContent=body;const d=$('#dlgConfirm');d.showModal();
+  $('#cfYes').onclick=()=>{d.close();res(true)};$('#cfNo').onclick=()=>{d.close();res(false)};
+});}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtSize=n=>n>1e9?(n/1e9).toFixed(2)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':n>1e3?(n/1e3).toFixed(1)+' KB':n+' B';
+const fmtTs=ts=>new Date(ts*1000).toLocaleString('pt-BR');
+
+// tabs
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('on'));
+  $('#tab-'+b.dataset.tab).classList.add('on');
+  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger}[b.dataset.tab]||(()=>{}))();
+});
+
+// connection
+async function loadConn(){
+  const c=await api('/api/connection');
+  $('#connSummary').textContent=`${c.user}@${c.host}:${c.port} · auth=${c.auth}`+(c.token_required?' · token da app ativo':' · ⚠ sem token (uso só na LAN)');
+  $('#cHost').value=c.host;$('#cUser').value=c.user;$('#cPort').value=c.port;$('#cAuth').value=c.auth;$('#cPub').textContent=c.public_key;
+  return c;
+}
+$('#btnConn').onclick=()=>{$('#dlgConn').showModal();loadConn();};
+$('#cClose').onclick=()=>$('#dlgConn').close();
+$('#cSave').onclick=async()=>{
+  try{await api('/api/connection',{method:'POST',body:JSON.stringify({host:$('#cHost').value,user:$('#cUser').value,port:+$('#cPort').value,auth:$('#cAuth').value,password:$('#cPass').value||undefined})});
+  toast('Conexão salva.','ok');$('#dlgConn').close();loadConn();}catch(e){toast(e.message,'err');}
+};
+$('#cInstallKey').onclick=async()=>{
+  const pw=$('#cPass').value; if(!pw)return toast('Informe a senha atual da caixa no campo Senha.','err');
+  if(!await confirmDlg('Instalar chave SSH','Gravar a chave pública desta app no Batocera (authorized_keys) usando a senha informada?'))return;
+  try{const r=await api('/api/connection/install-key',{method:'POST',body:JSON.stringify({password:pw})});toast(r.message,'ok');$('#cPass').value='';loadConn();}
+  catch(e){toast(e.message,'err');}
+};
+$('#btnTest').onclick=async()=>{try{const r=await api('/api/connection/test',{method:'POST',body:'{}'});toast('SSH OK: '+r.output,'ok');}catch(e){toast(e.message,'err');}};
+
+// sistema
+async function loadSystem(){
+  try{
+    const info=await api('/api/system/info');
+    const labels={pretty:'Versão',kernel:'Kernel',uptime:'Uptime',df:'Disco /userdata',ip:'IP',sensors:'Sensores',resolution:'Último display.log'};
+    $('#sysInfo').innerHTML=Object.entries(labels).map(([k,v])=>`<div class="kv"><b>${v}</b>${esc(info[k]||'—')}</div>`).join('');
+  }catch(e){$('#sysInfo').innerHTML=`<span class="status-bad">${esc(e.message)}</span>`;}
+  try{
+    const r=await api('/api/system/resolutions');
+    const selO=$('#resOutput'),selM=$('#resMode');
+    selO.innerHTML=r.outputs.map(o=>`<option>${esc(o.output)}</option>`).join('');
+    const fillModes=()=>{
+      const o=r.outputs.find(x=>x.output===selO.value)||r.outputs[0];
+      if(!o)return;
+      selM.innerHTML=o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+m.hz+'Hz':''}${m.preferred?' (preferred)':''}${m.current?' (atual)':''}</option>`).join('');
+      $('#resEsMode').innerHTML='<option value="custom">personalizada ↑</option>'+o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)} p/ ES</option>`).join('');
+    };
+    selO.onchange=fillModes; fillModes();
+    $('#resCurrent').textContent='Atual no batocera.conf: videomode='+esc(r.current['global.videomode']||'(auto)')+' · es.resolution='+esc(r.current['es.resolution']||'(auto)')+' · saída='+esc(r.current['global.videooutput']||'(auto)');
+    $('#resEsMode').onchange=e=>{if(e.target.value!=='custom')$('#resEs').value=e.target.value;};
+  }catch(e){toast('Resoluções: '+e.message,'err');}
+  try{
+    const a=await api('/api/audio');
+    $('#audioDev').innerHTML=a.devices.map(d=>`<option value="${esc(d.id)}" ${d.id===a.current?'selected':''}>${esc(d.label)}</option>`).join('')||'<option>auto</option>';
+  }catch(e){}
+  try{const c=await api('/api/config');const v=c.values['audio.volume'];if(v)$('#audioVol').value=v.value;}catch(e){}
+}
+$('#btnResApply').onclick=async()=>{
+  const body={videomode:$('#resMode').value,videooutput:$('#resOutput').value||undefined,
+    es_resolution:$('#resEs').value||undefined,restart_es:$('#resRestart').checked};
+  if(!await confirmDlg('Aplicar resolução','Gravar '+JSON.stringify(body)+' no batocera.conf (com backup automático)? Se a TV ficar sem imagem, reverta em Configuração → Backups.'))return;
+  try{const r=await api('/api/system/resolution',{method:'POST',body:JSON.stringify(body)});
+    toast(r.message+' Diff: '+JSON.stringify(r.diff||[]),'ok');loadSystem();}
+  catch(e){toast(e.message,'err');}
+};
+$('#btnAudioApply').onclick=async()=>{
+  try{const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({reason:'áudio',changes:{'audio.device':$('#audioDev').value,'audio.volume':String($('#audioVol').value)}})});
+    toast('Áudio aplicado: '+JSON.stringify(r.diff||[]),'ok');}catch(e){toast(e.message,'err');}
+};
+const power=async(action,label)=>{if(!await confirmDlg(label,'Confirmar '+label+' na caixa?'))return;
+  try{const r=await api('/api/power',{method:'POST',body:JSON.stringify({action})});toast(r.message,'ok');}catch(e){toast(e.message,'err');}};
+$('#btnReboot').onclick=()=>power('reboot','reiniciar o Batocera');
+$('#btnShutdown').onclick=()=>power('shutdown','desligar o Batocera');
+$('#btnRestartEs').onclick=()=>power('restart-es','reiniciar o EmulationStation');
+$('#btnLog').onclick=async()=>{try{const r=await api(`/api/logs/${$('#logSel').value}?lines=150`);
+  const p=$('#logOut');p.style.display='block';p.textContent=r.log;}catch(e){toast(e.message,'err');}};
+
+// config
+const COMMON=[
+  ['system.language','Idioma (ex.: pt_BR)','text'],['system.timezone','Fuso horário','text'],
+  ['global.ratio','Proporção (auto, 16/9…)','text'],['global.integerscale','Escala inteira','bool'],
+  ['global.smooth','Suavização (bilinear)','bool'],['global.rewind','Rewind','bool'],
+  ['global.autosave','Autosave/savestate','bool'],['global.shaderset','Shader set','text'],
+  ['global.bezel','Bezel/decoration','text'],['global.hud','HUD (perf/game/none)','text'],
+  ['global.retroachievements','RetroAchievements','bool'],['display.hdr','HDR','bool'],
+  ['display.vrr','VRR (FreeSync)','bool'],['updates.enabled','Check de updates do Batocera','bool'],
+  ['updates.type','Canal (stable/butterfly)','text'],['controllers.bluetooth.enabled','Bluetooth','bool'],
+  ['audio.bgmusic','Sons de fundo do ES','bool'],['splash.screen.enabled','Splash screen','bool'],
+];
+let cfgValues={};
+async function loadConfig(){
+  try{
+    const c=await api('/api/config');cfgValues=c.values;
+    $('#cfgCommon').innerHTML='<div class="grid">'+COMMON.map(([k,label,type])=>{
+      const cur=c.values[k]?.value??'';
+      const input=type==='bool'
+        ?`<select data-cfg="${k}"><option value="1" ${cur==='1'?'selected':''}>1 (ligado)</option><option value="0" ${cur==='0'||cur===''?'selected':''}>0 (desligado)</option></select>`
+        :`<input data-cfg="${k}" value="${esc(cur)}">`;
+      return `<div><label>${esc(label)} <span class="dim">${k}</span></label>${input}</div>`;
+    }).join('')+'</div>';
+    $('#cfgRaw').textContent=Object.entries(c.values).map(([k,v])=>`${k}=${v.value}`).join('\n');
+    const b=await api('/api/config/backups');
+    $('#cfgBackups').innerHTML=b.backups.length
+      ?'<table><tr><th>Arquivo</th><th></th></tr>'+b.backups.map(x=>`<tr><td>${esc(x)}</td><td><button class="btn secondary" style="margin:0;padding:4px 10px" onclick="rollbackCfg('${esc(x)}')">Restaurar</button></td></tr>`).join('')+'</table>'
+      :'<span class="dim">nenhum backup ainda (criados a cada gravação)</span>';
+    const s=await api('/api/systems');
+    $('#ovSystem').innerHTML=s.systems.map(x=>`<option>${esc(x.system)}</option>`).join('');
+  }catch(e){toast(e.message,'err');}
+}
+window.rollbackCfg=async path=>{
+  if(!await confirmDlg('Restaurar backup','Restaurar '+path+'? O atual vira um novo backup antes.'))return;
+  try{const r=await api('/api/config/rollback',{method:'POST',body:JSON.stringify({backup:path})});toast(r.message,'ok');loadConfig();}
+  catch(e){toast(e.message,'err');}
+};
+$('#btnCfgSave').onclick=async()=>{
+  const changes={};
+  document.querySelectorAll('[data-cfg]').forEach(el=>{
+    const k=el.dataset.cfg, cur=cfgValues[k]?.value??'';
+    if(String(el.value)!==String(cur))changes[k]=el.value;
+  });
+  const ovk=$('#ovKey').value.trim();
+  if(ovk)changes[$('#ovSystem').value+'.'+ovk]=$('#ovVal').value;
+  const ak=$('#anyKey').value.trim();
+  if(ak)changes[ak]=$('#anyVal').value.trim()===''?null:$('#anyVal').value.trim();
+  if(!Object.keys(changes).length)return toast('Nada alterado.','info');
+  if(!await confirmDlg('Salvar configuração','Aplicar: '+JSON.stringify(changes)+' (backup automático antes)?'))return;
+  try{const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({changes,reason:'edição pela UI'})});
+    $('#cfgDiff').innerHTML=r.changed?`<div class="msg ok">Aplicado. Backup: ${esc(r.backup)}<br>${(r.diff||[]).map(d=>`${esc(d.key)}: ${esc(d.from)} → ${esc(d.to)}`).join('<br>')}</div>`:'<div class="msg info">Sem mudanças efetivas.</div>';
+    loadConfig();}
+  catch(e){toast(e.message,'err');}
+};
+
+// biblioteca
+async function loadBiblio(){
+  try{
+    const s=await api('/api/systems');
+    $('#sysChips').innerHTML=s.systems.map(x=>`<span class="chip" data-sys="${esc(x.system)}">${esc(x.system)} · ${x.count}</span>`).join('');
+    document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=async()=>{
+      document.querySelectorAll('[data-sys]').forEach(x=>x.classList.remove('on'));ch.classList.add('on');
+      $('#gamesTitle').textContent=ch.dataset.sys;$('#gamesList').textContent='carregando…';
+      try{const g=await api('/api/games/'+ch.dataset.sys);
+        $('#gamesList').innerHTML=g.games.length?'<ul>'+g.games.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':'<span class="dim">(vazio)</span>';
+      }catch(e){$('#gamesList').textContent=e.message;}
+    });
+  }catch(e){toast(e.message,'err');}
+  try{
+    const p=await api('/api/ps3/installed');
+    $('#ps3Installed').innerHTML=p.titles.length
+      ?'<table><tr><th>Title ID</th><th>Título</th><th>APP_VER</th><th>VERSION</th></tr>'+p.titles.map(t=>`<tr><td>${esc(t.TITLE_ID)}</td><td>${esc(t.TITLE||t.dir)}</td><td>${esc(t.APP_VER||'')}</td><td>${esc(t.VERSION||'')}</td></tr>`).join('')+'</table>'
+      :'<span class="dim">nenhum título em dev_hdd0/game (updates/DLC aparecem aqui após instalar)</span>';
+  }catch(e){$('#ps3Installed').textContent=e.message;}
+  api('/api/ps3/patches').then(r=>$('#ps3Patches').textContent=r.inventory).catch(e=>$('#ps3Patches').textContent=e.message);
+}
+
+// updates
+let currentUpload=null;
+const drop=$('#drop'),fileIn=$('#upFile');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files[0])doUpload(e.dataTransfer.files[0]);});
+fileIn.onchange=()=>{if(fileIn.files[0])doUpload(fileIn.files[0]);};
+function doUpload(file){
+  if(TOKEN&&false)return;
+  const fd=new FormData();fd.append('file',file);
+  const xhr=new XMLHttpRequest();xhr.open('POST','/api/uploads');
+  if(TOKEN)xhr.setRequestHeader('X-Control-Token',TOKEN);
+  const prog=$('#upProg');prog.style.display='block';prog.value=0;
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)prog.value=Math.round(e.loaded/e.total*100);};
+  xhr.onload=()=>{
+    prog.style.display='none';
+    let r;try{r=JSON.parse(xhr.responseText);}catch{r={error:xhr.responseText};}
+    if(xhr.status>=400){toast(r.error||('upload HTTP '+xhr.status),'err');return;}
+    currentUpload=r;
+    if(r.title_id)$('#upTitle').value=r.title_id;
+    $('#upAnalysis').innerHTML=`<div class="msg info"><b>${esc(r.filename)}</b> · ${fmtSize(r.size)} · tipo: ${esc(r.kind)}
+      ${r.title_id?`<br>title ID detectado: <b>${esc(r.title_id)}</b>`:'<br><span class="status-bad">title ID não detectado — informe manualmente acima</span>'}
+      ${r.nca_count!=null?`<br>.nca no container: ${r.nca_count} (${esc((r.sample||[]).slice(0,3).join(', '))}…)`:''}
+      ${r.container_error?`<br><span class="status-bad">container: ${esc(r.container_error)}</span>`:''}
+      ${r.is_pkg===false?'<br><span class="status-bad">cabeçalho PKG não reconhecido</span>':''}
+      <br><span class="dim">sha256 ${esc((r.sha256||'').slice(0,16))}…</span></div>`;
+    $('#btnInstall').disabled=false;
+  };
+  xhr.onerror=()=>{prog.style.display='none';toast('falha de rede no upload','err');};
+  xhr.send(fd);
+}
+$('#upPlatform').onchange=e=>{
+  const v=e.target.value;
+  fileIn.accept=v==='rpcs3'?'.pkg,.rap':'.nsp,.xci';
+};
+$('#btnInstall').onclick=async()=>{
+  if(!currentUpload)return;
+  const body={upload_id:currentUpload.upload_id,platform:$('#upPlatform').value,
+    title_id:$('#upTitle').value.trim()||undefined,game:$('#upGame').value.trim()||undefined};
+  if(!await confirmDlg('Instalar na caixa','Instalar '+currentUpload.filename+' ('+body.platform+') no Batocera via SSH? Pode levar minutos em arquivos grandes.'))return;
+  const btn=$('#btnInstall');btn.disabled=true;$('#upStatus').textContent='instalando… (não feche a aba)';
+  try{const r=await api('/api/install',{method:'POST',body:JSON.stringify(body)});
+    toast('Instalação #'+r.id+': '+r.status+' — '+r.detail,'ok');
+    $('#upStatus').textContent='';currentUpload=null;$('#btnInstall').disabled=true;$('#upAnalysis').innerHTML='';
+  }catch(e){toast(e.message,'err');$('#upStatus').textContent='';btn.disabled=false;}
+};
+
+// histórico
+async function loadLedger(){
+  try{
+    const r=await api('/api/ledger');
+    $('#ledger').innerHTML=r.installs.length
+      ?'<table><tr><th>#</th><th>Quando</th><th>Plataforma</th><th>Arquivo</th><th>Title ID</th><th>Status</th><th>Detalhe</th><th></th></tr>'+
+        r.installs.map(i=>`<tr><td>${i.id}</td><td>${fmtTs(i.ts)}</td><td>${esc(i.platform)}</td><td>${esc(i.filename)}<br><span class="dim">${fmtSize(i.size||0)}</span></td><td>${esc(i.title_id||'—')}</td><td>${esc(i.status)}</td><td class="dim">${esc(i.detail||'')}</td><td>${i.status!=='rolled-back'?`<button class="btn secondary" style="margin:0;padding:4px 10px" onclick="rollbackInstall(${i.id})">Rollback</button>`:''}</td></tr>`).join('')+'</table>'
+      :'<span class="dim">nenhuma instalação ainda</span>';
+    $('#events').innerHTML=r.events.length
+      ?'<table><tr><th>Quando</th><th>Tipo</th><th>Detalhe</th></tr>'+r.events.map(e=>`<tr><td>${fmtTs(e.ts)}</td><td>${esc(e.kind)}</td><td>${esc(e.detail)}</td></tr>`).join('')+'</table>'
+      :'<span class="dim">—</span>';
+  }catch(e){toast(e.message,'err');}
+}
+window.rollbackInstall=async id=>{
+  if(!await confirmDlg('Rollback da instalação #'+id,'Remover os arquivos copiados por ela? Dados já instalados dentro do emulador não são apagados.'))return;
+  try{const r=await api('/api/installs/'+id+'/rollback',{method:'POST',body:'{}'});toast(r.message,'ok');loadLedger();}
+  catch(e){toast(e.message,'err');}
+};
+
+loadConn().catch(e=>toast(e.message,'err'));
+loadSystem();
+</script>
+</body>
+</html>

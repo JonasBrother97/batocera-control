@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: batocera-control
+  namespace: batocera-control
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: batocera-control
+  template:
+    metadata:
+      labels:
+        app: batocera-control
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: batocera-control
+          # TODO: substituir pela imagem publicada (digest) antes de aplicar.
+          image: ghcr.io/joao/batocera-control:v0.1.0
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: BATOCERA_HOST
+              value: "192.168.0.181"
+            - name: BATOCERA_USER
+              value: "root"
+            - name: CONTROL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: batocera-control-auth
+                  key: token
+                  optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+              ephemeral-storage: 32Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: batocera-control-data

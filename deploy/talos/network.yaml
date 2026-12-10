@@ -1,0 +1,70 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: batocera-control
+  namespace: batocera-control
+spec:
+  type: ClusterIP
+  selector:
+    app: batocera-control
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: batocera-control
+  namespace: batocera-control
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: homelab-gateway
+      sectionName: https
+  hostnames:
+    - "batocera.coisas.ovh"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: batocera-control
+          port: 8080
+---
+# Egress: SSH para a caixa Batocera na LAN + DNS. Nada mais.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: batocera-control
+  namespace: batocera-control
+spec:
+  podSelector:
+    matchLabels:
+      app: batocera-control
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: homelab-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 192.168.0.181/32
+      ports:
+        - protocol: TCP
+          port: 22
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

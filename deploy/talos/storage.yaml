@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: batocera-control
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: batocera-control-data
+  namespace: batocera-control
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-retain
+  resources:
+    requests:
+      storage: 1Gi
