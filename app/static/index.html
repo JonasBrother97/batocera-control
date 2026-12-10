@@ -173,6 +173,14 @@
         <label><input type="radio" name="upSource" value="upload" checked> <span data-i18n="upd.srcUpload">Upload from this computer</span></label>
         <label><input type="radio" name="upSource" value="smb"> <span data-i18n="upd.srcSmb">SMB share</span></label>
       </div>
+      <div class="row">
+        <div><label data-i18n="upd.targetGame">Target game</label><select id="upTarget"><option value="">—</option></select></div>
+        <div style="flex:0"><button class="btn" id="btnBatch" data-i18n="upd.batchAll">Install ALL for this console (SMB)</button></div>
+      </div>
+      <div id="batchBox" style="display:none;margin-top:8px">
+        <progress id="batchProg" value="0" max="100"></progress>
+        <span class="dim" id="batchStatus"></span>
+      </div>
 
       <div id="srcUpload">
         <div class="drop" id="drop"><span data-i18n="upd.drop">Drag the file here or</span>
@@ -290,7 +298,7 @@ en:{
   "lib.titleId":"Title ID","lib.titleCol":"Title",
   "upd.title":"Install update / DLC (your file)",
   "upd.help":"Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.",
-  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)",
+  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Target game","upd.targetManual":"(manual / auto-detect)","upd.batchAll":"Install ALL for this console (SMB)","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} OK, {fail} failed",
   "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.drop":"Drag the file here or",
   "upd.install":"Install on the box","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
@@ -338,7 +346,7 @@ pt:{
   "lib.titleId":"Title ID","lib.titleCol":"Título",
   "upd.title":"Instalar update / DLC (arquivo seu)",
   "upd.help":"Nada é baixado de terceiros: você fornece o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch); a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.",
-  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)",
+  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo de destino","upd.targetManual":"(manual / auto-detectado)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} OK, {fail} com falha",
   "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.drop":"Arraste o arquivo aqui ou",
   "upd.install":"Instalar na caixa","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
@@ -384,7 +392,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('on'));
   $('#tab-'+b.dataset.tab).classList.add('on');
-  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger,updates:loadSmbStatus}[b.dataset.tab]||(()=>{}))();
+  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger,updates:()=>{loadSmbStatus();loadTargets();}}[b.dataset.tab]||(()=>{}))();
 });
 
 // connection
@@ -560,6 +568,56 @@ document.querySelectorAll('input[name="upSource"]').forEach(r=>r.onchange=()=>{
 $('#upPlatform').onchange=e=>{
   const v=e.target.value;
   $('#upFile').accept=v==='rpcs3'?'.pkg,.rap':'.nsp,.xci';
+  loadTargets();
+};
+
+// target game dropdown + batch install-all
+async function loadTargets(){
+  const platform=$('#upPlatform').value;
+  const sel=$('#upTarget');
+  sel.innerHTML='<option value="">'+esc(t('upd.targetManual'))+'</option>';
+  try{
+    const r=await api('/api/install-targets?platform='+encodeURIComponent(platform));
+    for(const tg of r.targets){
+      const o=document.createElement('option');
+      o.value=tg.title_id||'';
+      o.dataset.name=tg.name; o.dataset.title=tg.title_id||'';
+      o.textContent=tg.name+' — '+(tg.title_id||'?')+' ('+tg.source+')';
+      sel.appendChild(o);
+    }
+  }catch(e){/* keep manual option only */}
+}
+$('#upTarget').onchange=e=>{
+  const o=e.target.selectedOptions[0];
+  if(!o)return;
+  if(o.dataset.name)$('#upGame').value=o.dataset.name;
+  if(o.dataset.title)$('#upTitle').value=o.dataset.title;
+};
+let batchTimer=null;
+$('#btnBatch').onclick=async()=>{
+  const platform=$('#upPlatform').value;
+  if(!await confirmDlg(t('upd.batchAll'),t('upd.batchConfirm',{platform})))return;
+  const btn=$('#btnBatch');btn.disabled=true;
+  try{
+    const job=await api('/api/install-batch',{method:'POST',body:JSON.stringify({platform})});
+    $('#batchBox').style.display='block';
+    const poll=async()=>{
+      try{
+        const j=await api('/api/install-batch/'+job.id);
+        $('#batchProg').value=j.total?Math.round(j.done/j.total*100):0;
+        $('#batchStatus').textContent=t('upd.batchRunning',{done:j.done,total:j.total,current:j.current||''});
+        if(j.state==='done'){
+          clearInterval(batchTimer);batchTimer=null;btn.disabled=false;
+          const ok=j.results.filter(x=>x.status!=='failed').length;
+          const fail=j.results.length-ok;
+          toast(t('upd.batchDone',{ok,fail}),fail?'err':'ok');
+          $('#batchStatus').textContent=t('upd.batchDone',{ok,fail});
+        }
+      }catch(e){clearInterval(batchTimer);batchTimer=null;btn.disabled=false;toast(e.message,'err');}
+    };
+    poll();
+    batchTimer=setInterval(poll,2000);
+  }catch(e){toast(e.message,'err');btn.disabled=false;}
 };
 
 // SMB browser

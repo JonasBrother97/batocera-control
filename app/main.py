@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -703,11 +704,7 @@ SWITCH_TARGETS = {
 }
 
 
-@app.post("/api/install")
-def install(body: InstallIn):
-    src = _staging_file(body.upload_id)
-    analysis = _analyze(src, src.name)
-    title_id = body.title_id or analysis.get("title_id")
+def _run_install(platform: str, src: Path, title_id: str | None, game: str | None) -> dict:
     def _sha256(p: Path) -> str:
         h = hashlib.sha256()
         with open(p, "rb") as fh:
@@ -716,15 +713,122 @@ def install(body: InstallIn):
         return h.hexdigest()
 
     install_id = store.add_install(
-        platform=body.platform, title_id=title_id, game=body.game,
+        platform=platform, title_id=title_id, game=game,
         filename=src.name, sha256=_sha256(src), size=src.stat().st_size,
         status="running", detail="installation started", staging=str(src))
-
-    if body.platform == "rpcs3":
+    if platform == "rpcs3":
         return _install_rpcs3(install_id, src, title_id)
-    if body.platform in SWITCH_TARGETS:
-        return _install_switch(install_id, src, body.platform, title_id)
-    raise HTTPException(400, "plataforma deve ser rpcs3, switch-eden ou switch-ryujinx")
+    if platform in SWITCH_TARGETS:
+        return _install_switch(install_id, src, platform, title_id)
+    raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
+
+
+@app.post("/api/install")
+def install(body: InstallIn):
+    src = _staging_file(body.upload_id)
+    analysis = _analyze(src, src.name)
+    title_id = body.title_id or analysis.get("title_id")
+    return _run_install(body.platform, src, title_id, body.game)
+
+
+# --------------------------------------------------------------- install targets & batch
+@app.get("/api/install-targets")
+def install_targets(platform: str):
+    """Games of a console that an update/DLC file can be applied to."""
+    if platform == "rpcs3":
+        targets = []
+        for t in ps3_installed()["titles"]:
+            targets.append({"title_id": t.get("TITLE_ID") or "",
+                            "name": t.get("TITLE") or t.get("dir", ""),
+                            "source": "installed"})
+        known = {t["name"] for t in targets}
+        rc, out, _ = ssh("ls -1 /userdata/roms/ps3 2>/dev/null")
+        if rc == 0:
+            for name in out.splitlines():
+                name = name.strip()
+                if name and name not in ("gamelist.xml", "_info.txt", "images", "videos") \
+                        and name not in known:
+                    targets.append({"title_id": "", "name": name, "source": "rom"})
+        return {"platform": platform, "targets": targets}
+    if platform in SWITCH_TARGETS:
+        rc, out, _ = ssh("ls -1 /userdata/roms/switch 2>/dev/null")
+        targets = []
+        if rc == 0:
+            for name in out.splitlines():
+                name = name.strip()
+                if not name or name in ("gamelist.xml", "_info.txt", "images", "videos"):
+                    continue
+                if not name.lower().endswith((".nsp", ".xci")):
+                    continue
+                targets.append({"title_id": parsers.title_id_from_filename(name) or "",
+                                "name": name, "source": "rom"})
+        return {"platform": platform, "targets": targets}
+    raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
+
+
+_BATCH_FOLDERS = {
+    "rpcs3": ("roms/ps3_update/", (".pkg", ".rap")),
+    "switch-eden": ("roms/switch_update/", (".nsp", ".xci")),
+    "switch-ryujinx": ("roms/switch_update/", (".nsp", ".xci")),
+}
+_jobs: dict[str, dict] = {}
+
+
+def _fetch_smb_to_staging(remote: str) -> tuple[Path, dict]:
+    upload_id = uuid.uuid4().hex[:16]
+    dest = STAGING_DIR / upload_id / Path(remote).name
+    smb_mod.fetch(effective_smb(), remote, dest)
+    return dest, _analysis_for(dest, Path(remote).name)
+
+
+def _batch_worker(job_id: str, platform: str, files: list[dict]) -> None:
+    job = _jobs[job_id]
+    for f in files:
+        job["current"] = f["path"]
+        try:
+            src, analysis = _fetch_smb_to_staging(f["path"])
+            result = _run_install(platform, src, analysis.get("title_id"), Path(f["path"]).name)
+            job["results"].append({"path": f["path"], "status": result.get("status", "done"),
+                                   "install_id": result.get("id")})
+        except Exception as exc:
+            job["results"].append({"path": f["path"], "status": "failed", "error": str(exc)[:300]})
+        job["done"] += 1
+    job["state"] = "done"
+    job["current"] = ""
+    store.add_event("install-batch", f"{platform}: {job['done']} file(s) processed")
+
+
+class BatchIn(BaseModel):
+    platform: str
+
+
+@app.post("/api/install-batch")
+def install_batch(body: BatchIn):
+    if body.platform not in _BATCH_FOLDERS:
+        raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
+    prefix, exts = _BATCH_FOLDERS[body.platform]
+    try:
+        scanned = smb_mod.scan(effective_smb())
+    except Exception as exc:
+        raise HTTPException(502, f"SMB scan failed: {exc}")
+    files = [f for f in scanned if f["path"].startswith(prefix)
+             and f["path"].lower().endswith(exts)]
+    if not files:
+        raise HTTPException(400, f"no update/DLC files found under {prefix} on the SMB share")
+    job_id = uuid.uuid4().hex[:12]
+    _jobs[job_id] = {"id": job_id, "platform": body.platform, "state": "running",
+                     "total": len(files), "done": 0, "current": "", "results": []}
+    threading.Thread(target=_batch_worker, args=(job_id, body.platform, files),
+                     daemon=True).start()
+    return _jobs[job_id]
+
+
+@app.get("/api/install-batch/{job_id}")
+def install_batch_status(job_id: str):
+    job = _jobs.get(job_id)
+    if not job:
+        raise HTTPException(404, "batch job not found")
+    return job
 
 
 def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
