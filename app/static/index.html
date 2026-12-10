@@ -568,6 +568,14 @@ document.querySelectorAll('input[name="upSource"]').forEach(r=>r.onchange=()=>{
 $('#upPlatform').onchange=e=>{
   const v=e.target.value;
   $('#upFile').accept=v==='rpcs3'?'.pkg,.rap':'.nsp,.xci';
+  // Reset everything tied to the previous platform/file.
+  $('#upTitle').value='';$('#upGame').value='';$('#upTarget').value='';
+  $('#upFile').value='';
+  currentUpload=null;$('#upAnalysis').innerHTML='';$('#upStatus').textContent='';
+  $('#btnInstall').disabled=true;
+  smbSelected='';$('#smbSelected').value='';
+  document.querySelectorAll('#smbEntries [data-file]').forEach(x=>x.classList.remove('sel'));
+  $('#batchBox').style.display='none';
   loadTargets();
 };
 
