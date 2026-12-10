@@ -22,6 +22,7 @@ from pathlib import Path
 from ssh_exec import TMP_DIR
 
 UPDATE_EXTS = (".pkg", ".rap", ".nsp", ".xci")
+FETCH_EXTS = UPDATE_EXTS + (".cia", ".vpk", ".zip")
 
 # Directories never descended during scan (game roms, saves, bios and
 # emulator config trees are large and are not update/DLC sources).
@@ -99,9 +100,66 @@ def list_dir(cfg: SmbConfig, path: str = "") -> list[dict]:
     return entries
 
 
+# Canonical update/DLC source folders on the share (user convention, 10/12/2026).
+# exts=None means folder-based packages (extracted game/DLC folders).
+UPDATE_SOURCES = [
+    {"system": "ps3", "prefix": "roms/ps3_update", "exts": (".pkg", ".rap")},
+    {"system": "ps4", "prefix": "roms/ps4_update", "exts": None},
+    {"system": "xbox360", "prefix": "roms/xbox360_update", "exts": None},
+    {"system": "switch", "prefix": "roms/switch_update", "exts": (".nsp", ".xci")},
+    {"system": "wiiu", "prefix": "roms/wiiu_update", "exts": None},
+    {"system": "psvita", "prefix": "roms/psvita_update", "exts": (".zip", ".vpk")},
+    {"system": "3ds", "prefix": "roms/3ds_update", "exts": (".cia",)},
+    {"system": "psp", "prefix": "roms/psp_update", "exts": None},
+]
+
+
+def _walk_prefix(cfg: SmbConfig, prefix: str, max_depth: int = 3) -> list[dict]:
+    """Collect everything under a convention folder (files + package folders)."""
+    out: list[dict] = []
+    queue: list[tuple[str, int]] = [(prefix, 0)]
+    seen: set[str] = set()
+    while queue:
+        path, depth = queue.pop(0)
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            entries = list_dir(cfg, path)
+        except Exception:
+            continue
+        for e in entries:
+            if e["name"] in ("gamelist.xml", "_info.txt"):
+                continue
+            rel = e["path"][len(prefix):].strip("/")
+            parts = rel.split("/") if rel else []
+            if e["is_dir"]:
+                # update/<GameFolder> and dlc/<GameFolder> are the packages.
+                if len(parts) == 2:
+                    out.append({**e, "kind": "folder"})
+                if depth < max_depth:
+                    queue.append((e["path"], depth + 1))
+            else:
+                out.append({**e, "kind": "file"})
+    return out
+
+
 def scan(cfg: SmbConfig, max_depth: int = 4, cap: int = 300) -> list[dict]:
-    """Auto-discovery: walk the share (bounded) collecting update/DLC files."""
+    """Auto-discovery: convention update folders first, then a bounded walk."""
     found: list[dict] = []
+    seen_paths: set[str] = set()
+
+    def add(entry: dict, system: str | None = None) -> None:
+        if entry["path"] in seen_paths:
+            return
+        seen_paths.add(entry["path"])
+        found.append({**entry, "system": system})
+
+    for src in UPDATE_SOURCES:
+        for e in _walk_prefix(cfg, src["prefix"]):
+            add(e, system=src["system"])
+
+    generic_exts = UPDATE_EXTS + (".cia", ".vpk")
     queue: list[tuple[str, int]] = [("", 0)]
     seen: set[str] = set()
     while queue and len(found) < cap:
@@ -117,11 +175,11 @@ def scan(cfg: SmbConfig, max_depth: int = 4, cap: int = 300) -> list[dict]:
             if e["is_dir"]:
                 if depth < max_depth and e["path"] not in _SKIP_PATHS:
                     queue.append((e["path"], depth + 1))
-            elif e["name"].lower().endswith(UPDATE_EXTS):
-                found.append({"path": e["path"], "size": e["size"],
-                              "name": e["name"]})
+            elif e["name"].lower().endswith(generic_exts) or (
+                    e["name"].lower().endswith(".zip") and "_update/" in e["path"]):
+                add({**e, "kind": "file"})
     found.sort(key=lambda f: f["path"])
-    return found
+    return found[:cap]
 
 
 def fetch(cfg: SmbConfig, remote_path: str, dest: Path, timeout: int = 3600) -> int:

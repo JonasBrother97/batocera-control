@@ -604,6 +604,22 @@ def smb_scan():
     return {"files": files, "count": len(files)}
 
 
+@app.get("/api/smb/sources")
+def smb_sources():
+    """Per-system counts under the canonical update/DLC folders."""
+    try:
+        files = smb_mod.scan(effective_smb())
+    except Exception as exc:
+        raise HTTPException(502, f"SMB scan failed: {exc}")
+    out = []
+    for src in smb_mod.UPDATE_SOURCES:
+        items = [f for f in files if f["path"].startswith(src["prefix"] + "/")]
+        out.append({"system": src["system"], "prefix": src["prefix"],
+                    "count": len(items),
+                    "examples": [i["path"] for i in items[:3]]})
+    return {"sources": out}
+
+
 class SmbFetchIn(BaseModel):
     path: str
 
@@ -621,7 +637,7 @@ def _analysis_for(dest: Path, filename: str) -> dict:
 @app.post("/api/smb/fetch")
 def smb_fetch(body: SmbFetchIn):
     remote = body.path.strip("/")
-    if not remote.lower().endswith(smb_mod.UPDATE_EXTS):
+    if not remote.lower().endswith(smb_mod.FETCH_EXTS):
         raise HTTPException(400, "only update/DLC files (.pkg/.rap/.nsp/.xci) can be fetched")
     upload_id = uuid.uuid4().hex[:16]
     dest = STAGING_DIR / upload_id / Path(remote).name
@@ -769,6 +785,10 @@ def _already_installed(platform: str, src: Path, title_id: str | None) -> tuple[
 
 
 def _run_install(platform: str, src: Path, title_id: str | None, game: str | None) -> dict:
+    if platform != "rpcs3" and platform not in SWITCH_TARGETS:
+        raise HTTPException(
+            400, f"no automated installer for '{platform}' yet "
+                 "(supported: rpcs3, switch-eden) - use the emulator GUI for this system")
     install_id = store.add_install(
         platform=platform, title_id=title_id, game=game,
         filename=src.name, sha256=_sha256_file(src), size=src.stat().st_size,
@@ -789,6 +809,10 @@ def install(body: InstallIn):
 
 
 # --------------------------------------------------------------- install targets & batch
+_ROMS_SYSTEMS = {"ps4": "ps4", "xbox360": "xbox360", "wiiu": "wiiu",
+                 "psvita": "psvita", "3ds": "3ds", "psp": "psp"}
+
+
 @app.get("/api/install-targets")
 def install_targets(platform: str):
     """Games of a console that an update/DLC file can be applied to."""
@@ -820,6 +844,11 @@ def install_targets(platform: str):
                 targets.append({"title_id": parsers.title_id_from_filename(name) or "",
                                 "name": name, "source": "rom"})
         return {"platform": platform, "targets": targets}
+    if platform in _ROMS_SYSTEMS:
+        names = games(_ROMS_SYSTEMS[platform])["games"]
+        targets = [{"title_id": parsers.title_id_from_filename(n) or "",
+                    "name": n, "source": "rom"} for n in names]
+        return {"platform": platform, "targets": targets}
     raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
 
 
@@ -827,7 +856,14 @@ _BATCH_FOLDERS = {
     "rpcs3": ("roms/ps3_update/", (".pkg", ".rap")),
     "switch-eden": ("roms/switch_update/", (".nsp", ".xci")),
     "switch-ryujinx": ("roms/switch_update/", (".nsp", ".xci")),
+    "ps4": ("roms/ps4_update/", None),
+    "xbox360": ("roms/xbox360_update/", None),
+    "wiiu": ("roms/wiiu_update/", None),
+    "psvita": ("roms/psvita_update/", (".zip", ".vpk")),
+    "3ds": ("roms/3ds_update/", (".cia",)),
+    "psp": ("roms/psp_update/", None),
 }
+_BATCH_INSTALLABLE = {"rpcs3", "switch-eden", "switch-ryujinx"}
 _jobs: dict[str, dict] = {}
 
 
@@ -868,14 +904,19 @@ class BatchIn(BaseModel):
 @app.post("/api/install-batch")
 def install_batch(body: BatchIn):
     if body.platform not in _BATCH_FOLDERS:
-        raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
+        raise HTTPException(400, "unknown platform")
     prefix, exts = _BATCH_FOLDERS[body.platform]
     try:
         scanned = smb_mod.scan(effective_smb())
     except Exception as exc:
         raise HTTPException(502, f"SMB scan failed: {exc}")
     files = [f for f in scanned if f["path"].startswith(prefix)
-             and f["path"].lower().endswith(exts)]
+             and f.get("kind") != "folder"
+             and (exts is None or f["path"].lower().endswith(exts))]
+    if body.platform not in _BATCH_INSTALLABLE:
+        raise HTTPException(
+            400, f"found {len(files)} item(s) under {prefix} for {body.platform}, "
+                 "but there is no automated installer for this system yet")
     if not files:
         raise HTTPException(400, f"no update/DLC files found under {prefix} on the SMB share")
     job_id = uuid.uuid4().hex[:12]

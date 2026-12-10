@@ -164,6 +164,12 @@
           <select id="upPlatform">
             <option value="rpcs3">PS3 — RPCS3 (.pkg/.rap via --installpkg)</option>
             <option value="switch-eden">Switch — Eden addon (.nsp/.xci → registered)</option>
+            <option value="ps4">PS4 — shadPS4 (extracted folders)</option>
+            <option value="xbox360">Xbox 360 — Xenia (TU/DLC packages)</option>
+            <option value="wiiu">Wii U — Cemu (extracted folders)</option>
+            <option value="psvita">PS Vita — Vita3K (.zip/.vpk)</option>
+            <option value="3ds">3DS — Azahar (.cia)</option>
+            <option value="psp">PSP — PPSSPP (DLC folders)</option>
           </select></div>
         <div><label data-i18n="upd.titleId">Title ID (auto-detected; confirm if needed)</label><input id="upTitle" placeholder="BLES80636 or 0100152000022000"></div>
         <div><label data-i18n="upd.game">Game (optional, for history)</label><input id="upGame" placeholder="game name"></div>
@@ -190,6 +196,7 @@
 
       <div id="srcSmb" style="display:none">
         <div id="smbStatus" class="dim">…</div>
+        <div id="smbSources" class="dim"></div>
         <div class="row">
           <div style="flex:2"><label data-i18n="smb.found">Found update/DLC files</label>
             <select id="smbScanSel"><option value="">—</option></select></div>
@@ -305,7 +312,7 @@ en:{
   "upd.ncas":"NCAs in container: ","upd.badPkg":"unrecognized PKG header","upd.badContainer":"container: ",
   "smb.title":"SMB share (update/DLC files)","smb.share":"Share","smb.found":"Found update/DLC files","smb.scan":"Scan automatically",
   "smb.browse":"Browse the share","smb.open":"Open","smb.up":"Up","smb.selected":"Selected file","smb.fetch":"Fetch from SMB",
-  "smb.status":"{host}/{share} as {user} — reachable","smb.statusDown":"{host}/{share} — NOT reachable","smb.noneFound":"no update/DLC files found on the share — browse manually below",
+  "smb.status":"{host}/{share} as {user} — reachable","smb.statusDown":"{host}/{share} — NOT reachable","smb.noneFound":"no update/DLC files found on the share — browse manually below","smb.sources":"Update/DLC folders on this share","smb.folder":"folder","smb.folderNoFetch":"Folder-based packages (PS4/Wii U/PSP) can't be fetched yet — there is no installer for them in the app yet.",
   "smb.scanned":"{n} file(s) found on the share","smb.pickFirst":"pick a file in the browser first","smb.fetching":"fetching from SMB…",
   "hist.installs":"Update/DLC installations","hist.events":"Events","hist.when":"When","hist.platform":"Platform","hist.file":"File","hist.status":"Status","hist.detail":"Detail","hist.type":"Type",
   "hist.none":"no installations yet","hist.rollback":"Rollback","hist.confirmRollback":"Remove the files copied by installation #{id}? Data already installed inside the emulator is not deleted.",
@@ -353,7 +360,7 @@ pt:{
   "upd.ncas":".nca no container: ","upd.badPkg":"cabeçalho PKG não reconhecido","upd.badContainer":"container: ",
   "smb.title":"Share SMB (arquivos de update/DLC)","smb.share":"Share","smb.found":"Arquivos de update/DLC encontrados","smb.scan":"Buscar automaticamente",
   "smb.browse":"Navegar no share","smb.open":"Abrir","smb.up":"Subir","smb.selected":"Arquivo selecionado","smb.fetch":"Buscar do SMB",
-  "smb.status":"{host}/{share} como {user} — acessível","smb.statusDown":"{host}/{share} — NÃO acessível","smb.noneFound":"nenhum arquivo de update/DLC encontrado no share — navegue manualmente abaixo",
+  "smb.status":"{host}/{share} como {user} — acessível","smb.statusDown":"{host}/{share} — NÃO acessível","smb.noneFound":"nenhum arquivo de update/DLC encontrado no share — navegue manualmente abaixo","smb.sources":"Pastas de update/DLC neste share","smb.folder":"pasta","smb.folderNoFetch":"Pacotes em pasta (PS4/Wii U/PSP) ainda não podem ser buscados — não há instalador pra eles na app ainda.",
   "smb.scanned":"{n} arquivo(s) encontrado(s) no share","smb.pickFirst":"selecione um arquivo no navegador primeiro","smb.fetching":"buscando do SMB…",
   "hist.installs":"Instalações de update/DLC","hist.events":"Eventos","hist.when":"Quando","hist.platform":"Plataforma","hist.file":"Arquivo","hist.status":"Status","hist.detail":"Detalhe","hist.type":"Tipo",
   "hist.none":"nenhuma instalação ainda","hist.rollback":"Rollback","hist.confirmRollback":"Remover os arquivos copiados pela instalação #{id}? Dados já instalados dentro do emulador não são apagados.",
@@ -567,7 +574,8 @@ document.querySelectorAll('input[name="upSource"]').forEach(r=>r.onchange=()=>{
 });
 $('#upPlatform').onchange=e=>{
   const v=e.target.value;
-  $('#upFile').accept=v==='rpcs3'?'.pkg,.rap':'.nsp,.xci';
+  const ACCEPT={rpcs3:'.pkg,.rap','switch-eden':'.nsp,.xci',ps4:'.zip',xbox360:'.zip,.7z',wiiu:'.zip',psvita:'.zip,.vpk','3ds':'.cia',psp:'.zip'};
+  $('#upFile').accept=ACCEPT[v]||'';
   // Reset everything tied to the previous platform/file.
   $('#upTitle').value='';$('#upGame').value='';$('#upTarget').value='';
   $('#upFile').value='';
@@ -630,7 +638,7 @@ $('#btnBatch').onclick=async()=>{
 };
 
 // SMB browser
-let smbPath='', smbSelected='';
+let smbPath='', smbSelected='', smbScanKind={};
 const UPDATE_EXTS=['.pkg','.rap','.nsp','.xci'];
 const isUpdateFile=n=>UPDATE_EXTS.some(x=>n.toLowerCase().endsWith(x));
 async function loadSmbStatus(){
@@ -642,6 +650,12 @@ async function loadSmbStatus(){
       :t('smb.statusDown',{host:s.host,share:s.share})+(s.error?' — '+s.error.slice(0,160):'');
     $('#smbStatus').className=s.reachable?'dim status-ok':'dim status-bad';
     if(s.reachable&&!$('#smbEntries').children.length)browseSmb('');
+    if(s.reachable){
+      try{
+        const src=await api('/api/smb/sources');
+        $('#smbSources').textContent=t('smb.sources')+': '+src.sources.map(x=>x.system+': '+x.count).join(' · ');
+      }catch(e){$('#smbSources').textContent='';}
+    }
   }catch(e){$('#smbStatus').textContent=e.message;}
 }
 async function browseSmb(path){
@@ -668,7 +682,8 @@ $('#btnSmbScan').onclick=async()=>{
   try{
     const r=await api('/api/smb/scan');
     const sel=$('#smbScanSel');
-    sel.innerHTML='<option value="">—</option>'+r.files.map(f=>`<option value="${esc(f.path)}">${esc(f.path)} (${fmtSize(f.size)})</option>`).join('');
+    smbScanKind={}; r.files.forEach(f=>{smbScanKind[f.path]=f.kind||'file';});
+    sel.innerHTML='<option value="">—</option>'+r.files.map(f=>`<option value="${esc(f.path)}">${esc(f.path)} (${f.kind==='folder'?esc(t('smb.folder')):fmtSize(f.size)})</option>`).join('');
     if(r.files.length){selectSmbFile(r.files[0].path);sel.value=r.files[0].path;}
     toast(t('smb.scanned',{n:r.count})+(r.count?'':' — '+t('smb.noneFound')),'info');
   }catch(e){toast(e.message,'err');}
@@ -691,6 +706,7 @@ function showAnalysis(r){
 $('#btnSmbFetch').onclick=async()=>{
   const p=(smbSelected||halfSmbInput()).trim();
   if(!p)return toast(t('smb.pickFirst'),'err');
+  if(smbScanKind[p]==='folder')return toast(t('smb.folderNoFetch'),'err');
   const btn=$('#btnSmbFetch');btn.disabled=true;$('#upStatus').textContent=t('smb.fetching');
   try{const r=await api('/api/smb/fetch',{method:'POST',body:JSON.stringify({path:p})});showAnalysis(r);$('#upStatus').textContent='';}
   catch(e){toast(e.message,'err');$('#upStatus').textContent='';}
