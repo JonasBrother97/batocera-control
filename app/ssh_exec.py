@@ -90,7 +90,7 @@ def scp_upload(conn: Connection, local: Path, remote: str, timeout: int = 1800) 
             str(local), f"{conn.user}@{conn.host}:{remote}"]
     proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
-        raise RuntimeError(f"scp falhou: {proc.stderr.strip()[-500:]}")
+        raise RuntimeError(f"scp failed: {proc.stderr.strip()[-500:]}")
 
 
 def install_public_key(conn: Connection) -> str:
@@ -116,12 +116,12 @@ def install_public_key(conn: Connection) -> str:
     )
     rc, out, err = run(conn, remote, timeout=30, password=bool(conn.password))
     if rc != 0 or "KEY_INSTALLED" not in out:
-        raise RuntimeError(f"falha ao instalar chave: {(err or out).strip()[-300:]}")
+        raise RuntimeError(f"failed to install key: {(err or out).strip()[-300:]}")
     conn.auth = "key"
     conn.password = ""
     # Verify passwordless login works.
     rc, out, err = run(conn, "echo KEY_OK", timeout=15)
     if "KEY_OK" not in out:
-        raise RuntimeError("chave instalada, mas login sem senha falhou; "
-                           "verifique se o dropbear lê authorized_keys (Fase 0 do README)")
-    return "Chave instalada e login sem senha confirmado."
+        raise RuntimeError("key installed but passwordless login failed; "
+                           "check whether dropbear reads authorized_keys (README Phase 0)")
+    return "Key installed and passwordless login confirmed."

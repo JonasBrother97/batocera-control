@@ -28,7 +28,9 @@ from pydantic import BaseModel
 
 import conf as conf_mod
 import parsers
+import smb as smb_mod
 import ssh_exec
+from smb import SmbConfig
 from ssh_exec import Connection
 from store import Store
 
@@ -47,6 +49,20 @@ conn = Connection(
 
 
 # --------------------------------------------------------------- settings
+smb_cfg = SmbConfig(
+    host=os.environ.get("SMB_HOST", ""),
+    share=os.environ.get("SMB_SHARE", "share"),
+    user=os.environ.get("SMB_USER", ""),
+    password=os.environ.get("SMB_PASSWORD", ""),
+)
+
+
+def effective_smb() -> SmbConfig:
+    return SmbConfig(host=smb_cfg.host or conn.host,
+                     share=smb_cfg.share or "share",
+                     user=smb_cfg.user, password=smb_cfg.password)
+
+
 def load_settings() -> None:
     if SETTINGS_FILE.exists():
         try:
@@ -56,6 +72,11 @@ def load_settings() -> None:
             conn.port = int(d.get("port", conn.port))
             conn.auth = d.get("auth", conn.auth)
             conn.password = d.get("password", "")
+            sd = d.get("smb") or {}
+            smb_cfg.host = sd.get("host", smb_cfg.host)
+            smb_cfg.share = sd.get("share", smb_cfg.share)
+            smb_cfg.user = sd.get("user", smb_cfg.user)
+            smb_cfg.password = sd.get("password", smb_cfg.password)
         except Exception:
             pass
 
@@ -65,6 +86,8 @@ def save_settings() -> None:
     SETTINGS_FILE.write_text(json.dumps({
         "host": conn.host, "user": conn.user, "port": conn.port,
         "auth": conn.auth, "password": conn.password,
+        "smb": {"host": smb_cfg.host, "share": smb_cfg.share,
+                "user": smb_cfg.user, "password": smb_cfg.password},
     }))
     SETTINGS_FILE.chmod(0o600)
 
@@ -77,7 +100,7 @@ async def token_guard(request: Request, call_next):
     if TOKEN and request.url.path.startswith("/api/") and request.url.path != "/api/health":
         supplied = request.headers.get("x-control-token", "")
         if supplied != TOKEN:
-            return JSONResponse({"error": "token inválido ou ausente"}, status_code=401)
+            return JSONResponse({"error": "invalid or missing token"}, status_code=401)
     return await call_next(request)
 
 
@@ -92,7 +115,7 @@ def ssh(cmd: str, timeout: int = 120, password: bool = False) -> tuple[int, str,
 def ssh_or_404(cmd: str, timeout: int = 120) -> str:
     rc, out, err = ssh(cmd, timeout=timeout)
     if rc != 0:
-        raise HTTPException(502, f"SSH falhou: {(err or out).strip()[-400:]}")
+        raise HTTPException(502, f"SSH failed: {(err or out).strip()[-400:]}")
     return out
 
 
@@ -110,6 +133,7 @@ def get_connection():
         "password_set": bool(conn.password),
         "public_key": pub.read_text().strip() if pub.exists() else "",
         "token_required": bool(TOKEN),
+        "smb": _smb_public(effective_smb()),
     }
 
 
@@ -146,14 +170,14 @@ def install_key(body: InstallKeyIn):
     if body.password:
         conn.password = body.password
     if not conn.password:
-        raise HTTPException(400, "informe a senha atual do Batocera (bootstrap, uma única vez)")
+        raise HTTPException(400, "provide the current Batocera password (bootstrap, one time only)")
     try:
         msg = ssh_exec.install_public_key(conn)
     except Exception as exc:
         raise HTTPException(502, str(exc))
     conn.auth = "key"
     save_settings()
-    store.add_event("ssh-key", f"chave instalada em {conn.host}")
+    store.add_event("ssh-key", f"key installed on {conn.host}")
     return {"ok": True, "message": msg}
 
 
@@ -161,7 +185,7 @@ def install_key(body: InstallKeyIn):
 def test_connection():
     rc, out, err = ssh("echo OK && hostname && (cat /etc/os-release | head -2 | tr '\n' ' ')", timeout=20)
     if rc != 0:
-        raise HTTPException(502, f"falha SSH: {(err or out).strip()[-400:]}")
+        raise HTTPException(502, f"SSH failed: {(err or out).strip()[-400:]}")
     return {"ok": True, "output": out.strip()[:300]}
 
 
@@ -329,7 +353,7 @@ def write_conf(cf: conf_mod.ConfFile, reason: str) -> str:
         f"cp -a {conf_mod.CONF_PATH} {backup} && "
         f"cp {remote_new} {conf_mod.CONF_PATH} && rm -f {remote_new} && echo BACKUP:{backup}")
     if rc != 0 or "BACKUP:" not in out:
-        raise HTTPException(502, f"falha ao gravar batocera.conf: {(err or out).strip()[-300:]}")
+        raise HTTPException(502, f"failed to write batocera.conf: {(err or out).strip()[-300:]}")
     try:
         tmp_local.unlink()
     except OSError:
@@ -348,7 +372,7 @@ def get_config():
 
 class ConfigApplyIn(BaseModel):
     changes: dict[str, str | None]
-    reason: str = "edição pela UI"
+    reason: str = "UI edit"
 
 
 @app.post("/api/config/apply")
@@ -358,13 +382,13 @@ def apply_config(body: ConfigApplyIn):
     before = conf_mod.ConfFile(cf.to_text())
     for key, value in body.changes.items():
         if not conf_mod.is_editable(key, systems):
-            raise HTTPException(400, f"chave não editável pela UI: {key}")
+            raise HTTPException(400, f"key not editable via UI: {key}")
         if value is not None:
             conf_mod.validate_value(key, value)
         cf.set(key, value)
     diff = before.diff(cf)
     if not diff:
-        return {"ok": True, "changed": False, "diff": [], "message": "nenhuma mudança"}
+        return {"ok": True, "changed": False, "diff": [], "message": "no changes"}
     backup = write_conf(cf, body.reason)
     return {"ok": True, "changed": True, "diff": diff, "backup": backup}
 
@@ -383,7 +407,7 @@ class RollbackIn(BaseModel):
 def rollback_config(body: RollbackIn):
     if not re.fullmatch(r"/userdata/system/batocera\.conf\.bak\.[\w.\-]+", body.backup) \
             or ".." in body.backup:
-        raise HTTPException(400, "backup inválido")
+        raise HTTPException(400, "invalid backup")
     suffix = _backup_suffix()
     rc, out, err = ssh(
         f"cp -a {conf_mod.CONF_PATH} {conf_mod.CONF_PATH}.bak.{suffix} && "
@@ -392,8 +416,8 @@ def rollback_config(body: RollbackIn):
         raise HTTPException(502, f"rollback falhou: {(err or out).strip()[-300:]}")
     global _conf_cache
     _conf_cache = None
-    store.add_event("config", f"rollback para {body.backup} (backup prévio .bak.{suffix})")
-    return {"ok": True, "message": f"restaurado de {body.backup}; backup pré-rollback .bak.{suffix}"}
+    store.add_event("config", f"rollback to {body.backup} (pre-rollback backup .bak.{suffix})")
+    return {"ok": True, "message": f"restored from {body.backup}; pre-rollback backup .bak.{suffix}"}
 
 
 class ResolutionIn(BaseModel):
@@ -413,13 +437,13 @@ def set_resolution(body: ResolutionIn):
     if body.videooutput and re.fullmatch(r"[A-Za-z0-9\-]+", body.videooutput):
         changes["global.videooutput"] = body.videooutput
     if not changes:
-        raise HTTPException(400, "informe videomode, es_resolution e/ou videooutput válidos")
-    result = apply_config(ConfigApplyIn(changes=changes, reason="resolução"))
-    message = "resolução gravada no batocera.conf"
+        raise HTTPException(400, "provide valid videomode, es_resolution and/or videooutput")
+    result = apply_config(ConfigApplyIn(changes=changes, reason="resolution"))
+    message = "resolution written to batocera.conf"
     if body.restart_es:
         message += "; " + restart_es()
     else:
-        message += " (reinicie o EmulationStation para valer no menu; jogos usam na próxima abertura)"
+        message += " (restart EmulationStation to apply in menus; games pick it up on next launch)"
     return {**result, "message": message}
 
 
@@ -429,8 +453,8 @@ def restart_es() -> str:
         "elif ls /etc/init.d/*emulationstation* >/dev/null 2>&1; then /etc/init.d/*emulationstation* restart 2>&1 | tail -2; "
         "else echo NO_RESTART_METHOD; fi", timeout=60)
     if "NO_RESTART_METHOD" in out:
-        return "método automático não encontrado nesta build — reinicie pelo menu do ES (Start → Restart)"
-    return f"restart do ES disparado: {(out or '').strip()[-160:]}"
+        return "no automatic method found on this build - restart from the ES menu (Start -> Restart)"
+    return f"restart do ES triggered: {(out or '').strip()[-160:]}"
 
 
 @app.post("/api/power")
@@ -439,7 +463,7 @@ def power(body: dict):
     if action == "restart-es":
         return {"ok": True, "message": restart_es()}
     if action not in ("reboot", "shutdown"):
-        raise HTTPException(400, "action deve ser reboot, shutdown ou restart-es")
+        raise HTTPException(400, "action must be reboot, shutdown or restart-es")
     cmd = "reboot" if action == "reboot" else "poweroff"
     # SSH drops as the box goes down — rc here is not meaningful.
     try:
@@ -447,7 +471,7 @@ def power(body: dict):
     except Exception:
         pass
     store.add_event("power", action)
-    return {"ok": True, "message": f"{action} disparado"}
+    return {"ok": True, "message": f"{action} triggered"}
 
 
 # --------------------------------------------------------------- library
@@ -471,7 +495,7 @@ def systems():
 @app.get("/api/games/{system}")
 def games(system: str):
     if not _SYSTEM_RE.match(system):
-        raise HTTPException(400, "sistema inválido")
+        raise HTTPException(400, "invalid system")
     out = ssh_or_404(f"ls -1 /userdata/roms/{system} 2>/dev/null | head -500", timeout=60)
     names = [ln for ln in out.splitlines() if ln and ln not in ("gamelist.xml", "_info.txt", "images", "videos")]
     return {"system": system, "games": names}
@@ -492,7 +516,7 @@ def ps3_installed():
     base = "/userdata/system/configs/rpcs3/dev_hdd0/game"
     rc, out, _ = ssh(f"ls -1 {base} 2>/dev/null", timeout=30)
     if rc != 0:
-        return {"titles": [], "note": "dev_hdd0/game ainda não existe (nenhum pacote instalado via RPCS3)"}
+        return {"titles": [], "note": "dev_hdd0/game does not exist yet (no package installed via RPCS3)"}
     titles = []
     for tid in [ln.strip() for ln in out.splitlines() if ln.strip()][:50]:
         info: dict = {"dir": tid}
@@ -520,6 +544,93 @@ def ps3_patches():
         "echo == gui ==; ls /userdata/system/configs/rpcs3/gui-config* /userdata/system/configs/rpcs3/*.yml 2>/dev/null | head",
         timeout=60)
     return {"inventory": out}
+
+
+# --------------------------------------------------------------- SMB source
+def _smb_public(cfg: SmbConfig, reachable: bool | None = None, error: str = "") -> dict:
+    return {"host": cfg.host, "share": cfg.share, "user": cfg.user,
+            "password_set": bool(cfg.password), "reachable": reachable, "error": error}
+
+
+@app.get("/api/smb/status")
+def smb_status():
+    cfg = effective_smb()
+    try:
+        smb_mod.list_dir(cfg, "")
+        return _smb_public(cfg, reachable=True)
+    except Exception as exc:
+        return _smb_public(cfg, reachable=False, error=str(exc)[:300])
+
+
+class SmbSettingsIn(BaseModel):
+    host: str | None = None
+    share: str | None = None
+    user: str | None = None
+    password: str | None = None
+
+
+@app.post("/api/smb/settings")
+def smb_settings(body: SmbSettingsIn):
+    if body.host is not None:
+        smb_cfg.host = body.host.strip()
+    if body.share is not None:
+        smb_cfg.share = body.share.strip()
+    if body.user is not None:
+        smb_cfg.user = body.user.strip()
+    if body.password is not None:
+        smb_cfg.password = body.password
+    save_settings()
+    return _smb_public(effective_smb())
+
+
+@app.get("/api/smb/list")
+def smb_list(path: str = ""):
+    if ".." in Path(path).parts:
+        raise HTTPException(400, "invalid path")
+    try:
+        entries = smb_mod.list_dir(effective_smb(), path)
+    except Exception as exc:
+        raise HTTPException(502, f"SMB list failed: {exc}")
+    return {"path": path.strip("/"), "entries": entries}
+
+
+@app.get("/api/smb/scan")
+def smb_scan():
+    try:
+        files = smb_mod.scan(effective_smb())
+    except Exception as exc:
+        raise HTTPException(502, f"SMB scan failed: {exc}")
+    return {"files": files, "count": len(files)}
+
+
+class SmbFetchIn(BaseModel):
+    path: str
+
+
+def _analysis_for(dest: Path, filename: str) -> dict:
+    h = hashlib.sha256()
+    with open(dest, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    analysis = _analyze(dest, filename)
+    analysis.update({"upload_id": dest.parent.name, "sha256": h.hexdigest()})
+    return analysis
+
+
+@app.post("/api/smb/fetch")
+def smb_fetch(body: SmbFetchIn):
+    remote = body.path.strip("/")
+    if not remote.lower().endswith(smb_mod.UPDATE_EXTS):
+        raise HTTPException(400, "only update/DLC files (.pkg/.rap/.nsp/.xci) can be fetched")
+    upload_id = uuid.uuid4().hex[:16]
+    dest = STAGING_DIR / upload_id / Path(remote).name
+    try:
+        smb_mod.fetch(effective_smb(), remote, dest)
+    except Exception as exc:
+        raise HTTPException(502, f"SMB fetch failed: {exc}")
+    analysis = _analysis_for(dest, Path(remote).name)
+    analysis["source"] = {"type": "smb", "path": remote}
+    return analysis
 
 
 # --------------------------------------------------------------- uploads/installs
@@ -579,10 +690,10 @@ class InstallIn(BaseModel):
 
 def _staging_file(upload_id: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{16}", upload_id):
-        raise HTTPException(400, "upload_id inválido")
+        raise HTTPException(400, "invalid upload_id")
     files = [p for p in (STAGING_DIR / upload_id).iterdir() if p.is_file()]
     if not files:
-        raise HTTPException(404, "upload não encontrado (envie o arquivo de novo)")
+        raise HTTPException(404, "upload not found (send the file again)")
     return files[0]
 
 
@@ -607,7 +718,7 @@ def install(body: InstallIn):
     install_id = store.add_install(
         platform=body.platform, title_id=title_id, game=body.game,
         filename=src.name, sha256=_sha256(src), size=src.stat().st_size,
-        status="running", detail="instalação iniciada", staging=str(src))
+        status="running", detail="installation started", staging=str(src))
 
     if body.platform == "rpcs3":
         return _install_rpcs3(install_id, src, title_id)
@@ -623,7 +734,7 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
     try:
         ssh_exec.scp_upload(conn, src, remote, timeout=3600)
     except Exception as exc:
-        store.update_install(install_id, status="failed", detail=f"upload p/ box falhou: {exc}",
+        store.update_install(install_id, status="failed", detail=f"upload to box failed: {exc}",
                              remote_files=[])
         raise HTTPException(502, str(exc))
     # rpcs3 --installpkg may keep a GUI dialog open (success or failure);
@@ -646,9 +757,9 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
         status = "installed-unverified"
     else:
         status = "staged-unverified"
-    detail = (f"pkg na box em {remote}; rpcs3 --installpkg rc={install_rc}; "
-              + ("title dir confirmado em dev_hdd0/game" if verified
-                 else "confirme abrindo o jogo no RPCS3 (a instalação pode ter ocorrido sem title dir novo, ex.: DLC/update)"))
+    detail = (f"pkg on box at {remote}; rpcs3 --installpkg rc={install_rc}; "
+              + ("title dir confirmed in dev_hdd0/game" if verified
+                 else "confirm by opening the game in RPCS3 (install may have happened without a new title dir, e.g. DLC/update)"))
     store.update_install(install_id, status=status, detail=detail[-1500:],
                          remote_files=[{"path": remote, "pre_existing": False}])
     src.unlink(missing_ok=True)
@@ -660,14 +771,14 @@ def _install_switch(install_id: int, src: Path, platform: str, title_id: str | N
     rc, out, err = ssh(f"test -d '{target}' && echo EXISTS || echo MISSING", timeout=30)
     if "EXISTS" not in out:
         store.update_install(install_id, status="failed",
-                             detail=f"diretório registered não encontrado: {target}")
-        raise HTTPException(502, f"emulador não detectado nesta box (sem {target}). "
+                             detail=f"registered directory not found: {target}")
+        raise HTTPException(502, f"emulator not detected on this box (no {target}). "
                                  "Instale o addon correspondente no Batocera primeiro.")
     entries = parsers.parse_container(src)
     wanted = [e for e in entries if e.name.endswith((".nca", ".tik", ".cert"))]
     if not wanted:
-        store.update_install(install_id, status="failed", detail="nenhum .nca/.tik/.cert no container")
-        raise HTTPException(400, "container sem nenhum .nca — arquivo inválido para update/DLC?")
+        store.update_install(install_id, status="failed", detail="no .nca/.tik/.cert in container")
+        raise HTTPException(400, "container has no .nca - invalid file for update/DLC?")
     _, existing_out, _ = ssh(f"ls -1 '{target}' 2>/dev/null", timeout=60)
     existing = set(existing_out.split())
     extract_dir = src.parent / "extracted"
@@ -680,12 +791,12 @@ def _install_switch(install_id: int, src: Path, platform: str, title_id: str | N
             ssh_exec.scp_upload(conn, local, remote, timeout=1800)
             remote_files.append({"path": remote, "pre_existing": Path(entry.name).name in existing})
     except Exception as exc:
-        store.update_install(install_id, status="failed", detail=f"cópia p/ registered falhou: {exc}",
+        store.update_install(install_id, status="failed", detail=f"copy to registered failed: {exc}",
                              remote_files=remote_files)
         raise HTTPException(502, str(exc))
-    detail = (f"{len(remote_files)} arquivo(s) copiados para {target} "
-              f"({sum(1 for r in remote_files if r['pre_existing'])} já existiam). "
-              "Abra o jogo no emulador para confirmar que o update/DLC foi reconhecido.")
+    detail = (f"{len(remote_files)} file(s) copied to {target} "
+              f"({sum(1 for r in remote_files if r['pre_existing'])} already existed). "
+              "Open the game in the emulator to confirm the update/DLC was recognized.")
     store.update_install(install_id, status="copied-unverified", detail=detail,
                          remote_files=remote_files)
     shutil.rmtree(extract_dir, ignore_errors=True)
@@ -698,7 +809,7 @@ def _install_switch(install_id: int, src: Path, platform: str, title_id: str | N
 def rollback_install(install_id: int):
     rec = store.get_install(install_id)
     if not rec:
-        raise HTTPException(404, "instalação não encontrada")
+        raise HTTPException(404, "installation not found")
     deleted = []
     for rf in rec.get("remote_files") or []:
         if rf.get("pre_existing"):
@@ -709,10 +820,10 @@ def rollback_install(install_id: int):
         ssh(f"rm -f '{path}'", timeout=60)
         deleted.append(path)
     store.update_install(install_id, status="rolled-back",
-                         detail=f"rollback removeu {len(deleted)} arquivo(s) não pré-existentes")
+                         detail=f"rollback removed {len(deleted)} file(s) that were not pre-existing")
     return {"ok": True, "deleted": deleted,
-            "message": "arquivos copiados por esta instalação foram removidos; "
-                       "dados já instalados dentro do emulador (ex.: dev_hdd0 do RPCS3) não são apagados"}
+            "message": "files copied by this installation were removed; "
+                       "data already installed inside the emulator (e.g. RPCS3 dev_hdd0) is not deleted"}
 
 
 @app.get("/api/ledger")
@@ -730,7 +841,7 @@ def logs(name: str, lines: int = 120):
     if name not in allowed:
         raise HTTPException(400, "log deve ser es, display ou rpcs3")
     lines = max(10, min(int(lines), 1000))
-    out = ssh_or_404(f"tail -n {lines} '{allowed[name]}' 2>/dev/null || echo '(sem log)'", timeout=30)
+    out = ssh_or_404(f"tail -n {lines} '{allowed[name]}' 2>/dev/null || echo '(no log yet)'", timeout=30)
     return {"log": out[-20000:]}
 
 

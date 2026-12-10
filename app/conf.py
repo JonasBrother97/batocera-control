@@ -110,7 +110,7 @@ def is_editable(key: str, systems: set[str]) -> bool:
 
 def validate_value(key: str, value: str) -> str:
     if "\n" in value or "\r" in value:
-        raise ValueError(f"valor inválido para {key}: quebra de linha")
+        raise ValueError(f"invalid value for {key}: line break not allowed")
     if len(value) > 512:
-        raise ValueError(f"valor muito longo para {key}")
+        raise ValueError(f"value too long for {key}")
     return value

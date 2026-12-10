@@ -24,6 +24,14 @@ terceiros — uploads são arquivos do usuário, validados e registrados.
 | Updates/DLC — PS3 | upload `.pkg`/`.rap` → SCP pra caixa → `rpcs3 --installpkg` (timeout + verificação por title dir em `dev_hdd0/game`) |
 | Updates/DLC — Switch | upload `.nsp`/`.xci` → extrai `.nca`/`.tik` (PFS0/HFS0) → copia pro `Contents/registered` do Eden (addon) ou Ryujinx, com rollback por arquivo |
 | Histórico | ledger SQLite de instalações e eventos; rollback remove só arquivos copiados pela instalação |
+| SMB | fonte de arquivos no share Samba: scan automático (pula ROMs de jogos), dropdown do que foi achado e browser de pastas; fetch baixa pra staging da app e entra no mesmo pipeline de install. Config em Connection → SMB share (padrão: share guest da própria caixa) |
+| i18n | UI em inglês com toggle EN/PT-BR (`localStorage`); mensagens do backend em inglês |
+
+Arquivos já encontrados no SMB atual: `roms/switch_update/update/*.nsp` e
+`roms/switch_update/dlc/*.nsp` (no share do Talos, visível também pelo
+mount `roms/` da caixa). O fetch baixa o arquivo pra app e o install copia
+pra caixa via SCP — em arquivo grande são duas transferências na LAN
+(extração on-box é otimização futura).
 
 ## Decisões (Fase 0, verificadas na caixa real em 10/12/2026)
 
@@ -75,9 +83,12 @@ RPCS3 (PKG sintético inválido → `staged-unverified`, esperado) e Switch
 
 ## Limitações honestas / próximos passos
 
-- [ ] Testar com `.pkg`/`.nsp` **reais** (só sintéticos foram usados):
-  confirmar que o Eden reconhece o update copiado e que o RPCS3 sai do
-  `--installpkg` sem diálogo pendente em pacote válido.
+- [ ] Testar com `.pkg` real do PS3 (só sintéticos foram usados):
+  confirmar que o RPCS3 sai do `--installpkg` sem diálogo pendente em
+  pacote válido. O fetch SMB foi testado com o DLC real do MK8
+  (124 KB → Eden → rollback); o update de 4,86 GB só foi listado no scan.
+- [ ] Otimização: quando o SMB é a própria caixa, extrair `.nca` on-box
+  via SSH em vez de baixar+reenviar o arquivo inteiro.
 - [ ] Aplicar resolução de verdade uma vez (testado só leitura + gravação
   de config): conferir comportamento na TV e o restart do ES.
 - [ ] Fase 2: ligar/desligar patches do RPCS3 (`patch.yml` + `games.yml`)
