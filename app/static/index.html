@@ -5,121 +5,170 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Batocera Control</title>
 <style>
-  :root{--bg:#14161a;--card:#1d2026;--line:#2c3038;--txt:#e8eaed;--dim:#9aa3ad;--acc:#ffb300;--err:#ff6b6b;--ok:#51cf66}
-  *{box-sizing:border-box} body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--txt)}
-  header{padding:14px 20px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-  header h1{font-size:19px;margin:0} header .sub{color:var(--dim);font-size:13px}
-  .lang{display:flex;gap:4px} .lang button{background:#101216;border:1px solid var(--line);color:var(--dim);border-radius:7px;padding:6px 10px;cursor:pointer;font-size:13px}
-  .lang button.on{color:#14161a;background:var(--acc);font-weight:700;border-color:var(--acc)}
-  nav{display:flex;gap:6px;padding:10px 20px 0;flex-wrap:wrap}
-  nav button{background:none;border:1px solid var(--line);color:var(--dim);padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;font-size:14px}
-  nav button.on{color:var(--txt);background:var(--card);border-bottom-color:var(--card)}
-  main{padding:16px 20px 40px;max-width:1100px;margin:0 auto}
-  section.tab{display:none} section.tab.on{display:block}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
-  .card h2{margin:0 0 10px;font-size:16px} .card h3{margin:14px 0 8px;font-size:14px;color:var(--acc)}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
-  .kv{background:#171a1f;border:1px solid var(--line);border-radius:8px;padding:10px}
-  .kv b{display:block;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
-  label{display:block;font-size:13px;color:var(--dim);margin:8px 0 3px}
-  input,select{background:#101216;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:8px 10px;width:100%;font-size:14px}
-  button.btn{background:var(--acc);color:#14161a;border:0;border-radius:8px;padding:9px 16px;font-weight:600;cursor:pointer;margin-top:10px}
-  button.btn.secondary{background:#2c3038;color:var(--txt)}
-  button.btn.danger{background:var(--err);color:#14161a}
-  button.btn:disabled{opacity:.5;cursor:wait}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end} .row>div{flex:1;min-width:160px}
-  table{width:100%;border-collapse:collapse;font-size:13.5px} th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-  th{color:var(--dim);font-weight:600} .chip{display:inline-block;background:#2c3038;border-radius:999px;padding:3px 10px;margin:2px;font-size:13px;cursor:pointer;border:1px solid var(--line)}
-  .chip:hover{border-color:var(--acc)} .chip.on{background:var(--acc);color:#14161a;font-weight:600}
-  pre{background:#0d0f12;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:420px;font-size:12.5px;white-space:pre-wrap}
-  .msg{padding:10px 12px;border-radius:8px;margin:10px 0;display:none}
-  .msg.err{display:block;background:#3a1f22;border:1px solid var(--err);color:#ffd7d7}
-  .msg.ok{display:block;background:#1c2b1e;border:1px solid var(--ok);color:#d3f9db}
-  .msg.info{display:block;background:#22262e;border:1px solid var(--line)}
-  .dim{color:var(--dim);font-size:13px} .drop{border:2px dashed var(--line);border-radius:10px;padding:28px;text-align:center;color:var(--dim)}
-  .drop.over{border-color:var(--acc);color:var(--txt)}
-  progress{width:100%;height:14px;margin-top:8px} .status-ok{color:var(--ok)} .status-bad{color:var(--err)}
-  dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;max-width:560px;width:92%}
-  dialog::backdrop{background:rgba(0,0,0,.6)}
-  .srcpick{display:flex;gap:14px;margin:10px 0;flex-wrap:wrap}
-  .srcpick label{display:flex;gap:6px;align-items:center;color:var(--txt);font-size:14px;margin:0;cursor:pointer}
-  .srcpick input{width:auto}
-  .smbentries{border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto;background:#101216}
-  .smbentries div{padding:7px 12px;cursor:pointer;font-size:13.5px;border-bottom:1px solid #1b1e24}
-  .smbentries div:hover{background:#1d2026} .smbentries div.sel{background:#3a2f14;color:var(--acc)}
-  .smbentries .sz{float:right;color:var(--dim)}
+  /* ===== Batocera Control v2 — deep navy / violet-cyan glass ===== */
+  :root{
+    --bg:#070b14; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.07);
+    --line:rgba(148,163,184,.16); --line2:rgba(148,163,184,.28);
+    --txt:#edf2f9; --dim:#93a3b8; --acc:#8b5cf6; --acc2:#22d3ee;
+    --grad:linear-gradient(90deg,#7c3aed,#06b6d4);
+    --err:#fb7185; --ok:#34d399;
+  }
+  *{box-sizing:border-box}
+  html{scrollbar-color:#2b3a52 #070b14}
+  body{
+    margin:0;min-height:100vh;color:var(--txt);
+    font:15px/1.5 "Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+    background:
+      radial-gradient(900px 480px at 85% -5%,rgba(124,58,237,.22),transparent 60%),
+      radial-gradient(800px 500px at -10% 100%,rgba(6,182,212,.14),transparent 60%),
+      var(--bg);
+    display:grid;grid-template-columns:252px 1fr;grid-template-rows:auto 1fr;
+  }
+  ::selection{background:rgba(139,92,246,.45)}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#26334a;border-radius:99px;border:2px solid var(--bg)}
+  ::-webkit-scrollbar-track{background:transparent}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
 
-  /* ============ redesign layer (overrides above) ============ */
-  :root{--bg:#0e1116;--card:#171b21;--line:#262d38;--txt:#e8ecf1;--dim:#8b96a5;--acc:#ffb300;--acc2:#ff8f00;--err:#ff6b6b;--ok:#51cf66}
-  html{scrollbar-color:#2c3542 #0e1116}
-  body{display:grid;grid-template-columns:224px 1fr;grid-template-rows:auto 1fr;min-height:100vh;background:radial-gradient(1200px 600px at 80% -10%,#1a2230 0%,var(--bg) 55%)}
-  ::selection{background:#ffb30055}
-  header{grid-column:1/3;position:sticky;top:0;z-index:50;background:rgba(13,17,22,.82);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:14px 22px}
-  header h1{font-size:20px;letter-spacing:.2px}
-  header h1::first-letter{color:var(--acc)}
-  #connDot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:8px;background:#8a94a6;vertical-align:1px}
-  #connDot.ok{background:var(--ok);box-shadow:0 0 9px #51cf6699}
-  #connDot.err{background:var(--err);box-shadow:0 0 9px #ff6b6b99}
-  #connDot.warn{background:var(--acc)}
-  nav{flex-direction:column;flex-wrap:nowrap;padding:18px 12px;gap:4px;align-content:start}
-  nav button{text-align:left;border:1px solid transparent;border-radius:10px;padding:10px 14px;font-size:14.5px;background:none}
-  nav button:hover{background:#1c222b;color:var(--txt)}
-  nav button.on{background:linear-gradient(90deg,#ffb30026,transparent);border-color:#ffb30033;color:#ffd35c;box-shadow:inset 3px 0 0 var(--acc)}
-  main{padding:22px 26px 48px;width:100%;max-width:1180px}
-  .card{background:linear-gradient(180deg,#1a1f27,#161a20);border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:0 10px 30px #00000040;margin-bottom:16px}
-  .card h2{font-size:17px;border-left:3px solid var(--acc);padding-left:11px;margin-bottom:14px}
-  .card h3{color:#c7d0db;text-transform:uppercase;letter-spacing:.06em;font-size:12px}
-  label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim)}
-  input,select{background:#0c0f13;border:1px solid #2b333f;border-radius:10px;padding:10px 12px;transition:border-color .15s,box-shadow .15s}
-  input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px #ffb3002b}
-  select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b96a5' fill='none' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
-  button.btn{background:linear-gradient(180deg,#ffc233,#ff9d00);border-radius:10px;padding:10px 18px;box-shadow:0 4px 14px #ff9d0033;transition:transform .12s,box-shadow .12s}
-  button.btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 7px 18px #ff9d0040}
-  button.btn.secondary{background:#20262f;border:1px solid #303947;box-shadow:none;color:var(--txt)}
-  button.btn.secondary:hover{border-color:#46536a;background:#252d38}
-  button.btn.danger{background:linear-gradient(180deg,#ff8585,#f0524f)}
-  .lang{background:#0c0f13;border:1px solid #2b333f;border-radius:10px;padding:3px}
-  .lang button{border-radius:7px;padding:5px 11px}
-  .chip{background:#20262f;border:1px solid #303947;border-radius:999px;padding:5px 8px 5px 13px;transition:border-color .15s,background .15s}
+  /* header lives in the sidebar column, above the nav */
+  header{grid-row:1;grid-column:1;display:flex;flex-direction:column;align-items:stretch;gap:10px;
+    padding:22px 18px 14px;position:sticky;top:0;z-index:40;
+    background:linear-gradient(180deg,rgba(255,255,255,.05),transparent);border-right:1px solid var(--line)}
+  header h1{font-size:21px;margin:0;letter-spacing:.2px;font-weight:800;
+    background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  header .sub{color:var(--dim);font-size:12.5px;line-height:1.5;word-break:break-word}
+  header .btn{width:100%;margin-top:0}
+  header>div:first-child{margin-bottom:2px}
+  #connDot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:8px;background:#8494ab;vertical-align:1px}
+  #connDot.ok{background:var(--ok);box-shadow:0 0 10px #34d39999}
+  #connDot.err{background:var(--err);box-shadow:0 0 10px #fb718599}
+  #connDot.warn{background:#fbbf24}
+  .lang{display:flex;gap:3px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:11px;padding:3px}
+  .lang button{flex:1;background:none;border:0;color:var(--dim);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12.5px;font-weight:600}
+  .lang button.on{background:var(--grad);color:#fff}
+
+  nav{grid-row:2;grid-column:1;display:flex;flex-direction:column;gap:4px;padding:8px 12px 18px;
+    position:sticky;top:0;align-self:start}
+  nav button{display:flex;align-items:center;gap:11px;text-align:left;width:100%;
+    background:none;border:1px solid transparent;color:var(--dim);padding:11px 14px;border-radius:12px;cursor:pointer;font-size:14.5px;font-family:inherit;transition:.15s}
+  nav button::before{font-size:16px;opacity:.75;width:20px;text-align:center;flex:none}
+  nav button:nth-child(1)::before{content:"◉"}
+  nav button:nth-child(2)::before{content:"⚙"}
+  nav button:nth-child(3)::before{content:"▤"}
+  nav button:nth-child(4)::before{content:"⇩"}
+  nav button:nth-child(5)::before{content:"↺"}
+  nav button:hover{background:var(--panel2);color:var(--txt)}
+  nav button.on{background:var(--grad);color:#fff;font-weight:600;box-shadow:0 6px 18px rgba(124,58,237,.35)}
+
+  main{grid-row:1/3;grid-column:2;padding:24px 28px 52px;width:100%;max-width:1160px}
+  section.tab{display:none}
+  section.tab.on{display:block;animation:fadeSlide .25s ease}
+  @keyframes fadeSlide{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin-bottom:16px;
+    box-shadow:0 12px 32px rgba(0,0,0,.35);backdrop-filter:blur(6px)}
+  .card h2{margin:0 0 14px;font-size:17px;font-weight:700;border-left:3px solid transparent;padding-left:12px;
+    border-image:linear-gradient(180deg,var(--acc),var(--acc2)) 1}
+  .card h3{margin:16px 0 8px;font-size:11.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.09em}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+  .kv{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:13px;padding:13px 14px;position:relative;overflow:hidden}
+  .kv::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--grad);opacity:.75}
+  .kv b{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px}
+  .dim{color:var(--dim);font-size:13px}
+
+  label{display:block;font-size:11px;color:var(--dim);margin:10px 0 5px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  input,select{background:rgba(255,255,255,.045);border:1px solid var(--line2);color:var(--txt);border-radius:11px;
+    padding:10px 12px;width:100%;font-size:14px;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+  input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(139,92,246,.25)}
+  select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2393a3b8' fill='none' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+  input[type="checkbox"]{appearance:none;width:46px;height:26px;border-radius:99px;background:#243145;position:relative;cursor:pointer;transition:.2s;flex:none;padding:0;border:1px solid var(--line2);margin-top:4px}
+  input[type="checkbox"]::after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#8fa2bb;top:2.5px;left:3px;transition:.2s}
+  input[type="checkbox"]:checked{background:var(--grad);border-color:transparent}
+  input[type="checkbox"]:checked::after{transform:translateX(20px);background:#fff}
+  input[type="radio"]{accent-color:#8b5cf6;width:auto}
+
+  button.btn{background:var(--grad);color:#fff;border:0;border-radius:12px;padding:11px 18px;font-weight:650;cursor:pointer;margin-top:12px;
+    font-family:inherit;font-size:14px;box-shadow:0 6px 18px rgba(124,58,237,.35);transition:transform .12s,box-shadow .12s,opacity .12s}
+  button.btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 9px 22px rgba(124,58,237,.45)}
+  button.btn.secondary{background:rgba(255,255,255,.06);border:1px solid var(--line2);box-shadow:none;color:var(--txt)}
+  button.btn.secondary:hover:not(:disabled){background:rgba(255,255,255,.1);transform:none}
+  button.btn.danger{background:linear-gradient(90deg,#e11d48,#fb7185)}
+  button.btn:disabled{opacity:.45;cursor:wait;transform:none}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
+  .row>div{flex:1;min-width:170px}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th{color:var(--dim);font-weight:600;text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;
+    padding:8px 10px;border-bottom:1px solid var(--line2);background:rgba(255,255,255,.025)}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:hover td{background:rgba(255,255,255,.03)}
+
+  .chip{display:inline-flex;align-items:center;background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--txt);
+    border-radius:999px;padding:5px 7px 5px 13px;margin:3px;font-size:13px;cursor:pointer;transition:.15s}
   .chip:hover{border-color:var(--acc)}
-  .chip.on{background:linear-gradient(180deg,#ffc233,#ff9d00);color:#14161a;border-color:transparent}
-  .chip .cnt{background:#00000038;border-radius:999px;padding:1px 8px;font-size:12px;margin-left:5px;font-weight:600}
-  table th{background:#12161c;position:sticky;top:0}
-  table tr:hover td{background:#1b212a}
-  .drop{background:radial-gradient(400px 160px at 50% 0%,#ffb30014,transparent);padding:34px;transition:border-color .15s,background .2s}
-  .drop.over{background:radial-gradient(400px 160px at 50% 0%,#ffb3002b,transparent)}
-  progress{height:10px}
-  progress::-webkit-progress-bar{background:#0c0f13;border-radius:99px}
-  progress::-webkit-progress-value{background:linear-gradient(90deg,var(--acc2),var(--acc));border-radius:99px}
-  progress::-moz-progress-bar{background:var(--acc);border-radius:99px}
-  .modegrid{display:flex;flex-wrap:wrap;gap:6px;max-height:196px;overflow:auto;margin-top:4px;padding:2px}
-  .modechip{background:#141920;border:1px solid #2b333f;color:var(--dim);border-radius:8px;padding:6px 11px;font-size:13px;cursor:pointer;font-family:inherit}
-  .modechip:hover{border-color:#46536a;color:var(--txt)}
-  .modechip.on{background:linear-gradient(180deg,#ffc233,#ff9d00);color:#14161a;border-color:transparent;font-weight:700}
-  .modechip.cur{box-shadow:inset 0 0 0 1px var(--dim)}
-  .modechip.on.cur{box-shadow:inset 0 0 0 1px #14161a66}
-  .badge{display:inline-block;background:#2a3442;color:#aeb9c9;border-radius:5px;padding:1px 6px;font-size:10.5px;font-weight:700;letter-spacing:.05em;margin-right:8px;vertical-align:1px}
-  .badge.bdir{background:#ffb3002b;color:#ffd35c}
-  #globalMsg{position:fixed;right:18px;bottom:18px;z-index:60;margin:0;max-width:min(460px,92vw);box-shadow:0 14px 34px #00000070;border-radius:12px}
+  .chip.on{background:var(--grad);border-color:transparent;color:#fff;font-weight:600}
+  .chip .cnt{background:rgba(0,0,0,.28);border-radius:999px;padding:1px 8px;font-size:11.5px;margin-left:7px;font-weight:700}
+  .chip.on .cnt{background:rgba(255,255,255,.22)}
+
+  pre{background:#0a0f1a;border:1px solid var(--line);border-radius:13px;padding:14px;overflow:auto;max-height:420px;font-size:12.5px;white-space:pre-wrap}
+  .msg{padding:12px 14px;border-radius:13px}
+  .msg.err{background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.45);color:#fecdd3}
+  .msg.ok{background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#bbf7d0}
+  .msg.info{background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35);color:#ddd6fe}
+  #globalMsg{position:fixed;right:18px;bottom:18px;z-index:60;max-width:min(460px,92vw);box-shadow:0 16px 38px rgba(0,0,0,.55);margin:0}
   #globalMsg:not(.show){display:none!important}
   #globalMsg.show{animation:toastIn .22s ease}
   @keyframes toastIn{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
-  dialog{border-radius:16px;padding:22px;box-shadow:0 24px 60px #00000090}
-  dialog::backdrop{background:rgba(4,6,9,.65);backdrop-filter:blur(3px)}
-  pre{border-radius:12px}
-  .smbentries div{display:flex;align-items:center}
-  .smbentries .sz{margin-left:auto;float:none}
-  ::-webkit-scrollbar{width:10px;height:10px}
-  ::-webkit-scrollbar-thumb{background:#2c3542;border-radius:99px;border:2px solid #0e1116}
-  ::-webkit-scrollbar-track{background:transparent}
-  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+  .drop{border:1.5px dashed rgba(139,92,246,.5);border-radius:16px;padding:34px;text-align:center;color:var(--dim);
+    background:radial-gradient(420px 170px at 50% 0%,rgba(139,92,246,.14),transparent);transition:.2s}
+  .drop.over{border-color:var(--acc2);color:var(--txt);background:radial-gradient(420px 170px at 50% 0%,rgba(34,211,238,.18),transparent)}
+  progress{width:100%;height:10px;margin-top:8px;appearance:none}
+  progress::-webkit-progress-bar{background:rgba(255,255,255,.07);border-radius:99px}
+  progress::-webkit-progress-value{background:var(--grad);border-radius:99px}
+  progress::-moz-progress-bar{background:var(--acc);border-radius:99px}
+  .status-ok{color:var(--ok)} .status-bad{color:var(--err)}
+
+  .srcpick{display:flex;gap:4px;flex-wrap:wrap;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:13px;padding:4px;width:fit-content;margin:12px 0}
+  .srcpick label{display:flex;gap:7px;align-items:center;color:var(--dim);font-size:13.5px;margin:0;cursor:pointer;
+    padding:8px 14px;border-radius:9px;text-transform:none;letter-spacing:0;font-weight:500;transition:.15s}
+  .srcpick label:hover{color:var(--txt)}
+  .srcpick label:has(input:checked){background:var(--grad);color:#fff;font-weight:650}
+  .srcpick label:has(input:checked) span{color:#fff}
+  .srcpick input{accent-color:#fff;width:auto}
+
+  .smbentries{border:1px solid var(--line);border-radius:13px;max-height:260px;overflow:auto;background:rgba(255,255,255,.025)}
+  .smbentries div{display:flex;align-items:center;padding:8px 12px;cursor:pointer;font-size:13.5px;border-bottom:1px solid rgba(148,163,184,.08)}
+  .smbentries div:hover{background:rgba(255,255,255,.05)}
+  .smbentries div.sel{background:rgba(139,92,246,.22);color:#e9d5ff}
+  .smbentries .sz{margin-left:auto;color:var(--dim);flex:none}
+  .badge{display:inline-block;border-radius:6px;padding:1.5px 7px;font-size:10.5px;font-weight:750;letter-spacing:.05em;margin-right:9px;vertical-align:1px;flex:none;background:#334155;color:#cbd5e1}
+  .badge.bdir{background:rgba(245,158,11,.2);color:#fbbf24}
+  .badge.bx-pkg{background:rgba(139,92,246,.25);color:#c4b5fd}
+  .badge.bx-nsp,.badge.bx-xci{background:rgba(34,211,238,.18);color:#67e8f9}
+  .badge.bx-rap,.badge.bx-cia,.badge.bx-zip,.badge.bx-vpk{background:rgba(52,211,153,.16);color:#6ee7b7}
+
+  .modegrid{display:flex;flex-wrap:wrap;gap:6px;max-height:200px;overflow:auto;margin-top:6px;padding:2px}
+  .modechip{background:rgba(255,255,255,.045);border:1px solid var(--line2);color:var(--dim);border-radius:9px;
+    padding:7px 12px;font-size:13px;cursor:pointer;font-family:inherit;transition:.13s}
+  .modechip:hover{border-color:var(--acc);color:var(--txt)}
+  .modechip.on{background:var(--grad);color:#fff;border-color:transparent;font-weight:700;box-shadow:0 4px 14px rgba(124,58,237,.4)}
+  .modechip.cur{box-shadow:inset 0 0 0 1px var(--acc2)}
+  .modechip.on.cur{box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
+
+  dialog{background:#101725;color:var(--txt);border:1px solid var(--line2);border-radius:18px;padding:22px;max-width:580px;width:92%;
+    box-shadow:0 26px 64px rgba(0,0,0,.6)}
+  dialog::backdrop{background:rgba(3,5,10,.7);backdrop-filter:blur(4px)}
+
+  label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:500}
   @media (max-width:900px){
     body{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
-    header{grid-column:1/2}
-    nav{flex-direction:row;overflow-x:auto;padding:10px 12px}
-    nav button{white-space:nowrap;width:auto}
-    nav button.on{box-shadow:inset 0 -3px 0 var(--acc)}
-    main{padding:16px 14px 40px}
+    header{grid-row:1;grid-column:1;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
+    header .btn{width:auto}
+    nav{grid-row:2;grid-column:1;flex-direction:row;overflow-x:auto;padding:10px 12px;position:static}
+    nav button{width:auto;white-space:nowrap}
+    nav button.on{box-shadow:none}
+    main{grid-row:3;grid-column:1;padding:16px 14px 44px}
   }
 </style>
 </head>
@@ -147,9 +196,9 @@
       <h2 data-i18n="sys.title">System</h2>
       <div class="grid" id="sysInfo"><span class="dim" data-i18n="common.loading">loading…</span></div>
       <div class="row" style="margin-top:12px">
-        <button class="btn secondary" id="btnRestartEs" data-i18n="sys.restartEs">Restart EmulationStation</button>
-        <button class="btn secondary" id="btnReboot" data-i18n="sys.reboot">Reboot Batocera</button>
-        <button class="btn danger" id="btnShutdown" data-i18n="sys.shutdown">Shut down Batocera</button>
+        <button class="btn secondary" id="btnRestartEs" disabled data-i18n="sys.restartEs">Restart EmulationStation</button>
+        <button class="btn secondary" id="btnReboot" disabled data-i18n="sys.reboot">Reboot Batocera</button>
+        <button class="btn danger" id="btnShutdown" disabled data-i18n="sys.shutdown">Shut down Batocera</button>
       </div>
     </div>
     <div class="card">
@@ -161,9 +210,9 @@
         <div><label data-i18n="res.es">ES resolution</label><input id="resEs" placeholder="e.g. 1920x1080 or max-1920x1080"></div>
         <div><label>&nbsp;</label><select id="resEsMode"></select></div>
       </div>
-      <label style="margin-top:10px"><input type="checkbox" id="resRestart" style="width:auto"> <span data-i18n="res.restart">restart EmulationStation after applying</span></label>
+      <label style="margin-top:10px"><input type="checkbox" id="resRestart"> <span data-i18n="res.restart">restart EmulationStation after applying</span></label>
       <div id="resModes" class="modegrid"></div>
-      <button class="btn" id="btnResApply" data-i18n="res.apply">Apply resolution</button>
+      <button class="btn" id="btnResApply" disabled data-i18n="res.apply">Apply resolution</button>
     </div>
     <div class="card">
       <h2 data-i18n="audio.title">Audio</h2>
@@ -171,13 +220,13 @@
         <div><label data-i18n="audio.device">Device</label><select id="audioDev"></select></div>
         <div><label data-i18n="audio.volume">Volume (0-100)</label><input id="audioVol" type="number" min="0" max="100"></div>
       </div>
-      <button class="btn" id="btnAudioApply" data-i18n="audio.apply">Apply audio</button>
+      <button class="btn" id="btnAudioApply" disabled data-i18n="audio.apply">Apply audio</button>
     </div>
     <div class="card">
       <h2 data-i18n="logs.title">Logs</h2>
       <div class="row">
         <div><label data-i18n="logs.file">File</label><select id="logSel"><option value="es">ES (emulationstation)</option><option value="display">display</option><option value="rpcs3">rpcs3</option></select></div>
-        <div style="flex:0"><button class="btn secondary" id="btnLog" data-i18n="logs.read">Read log</button></div>
+        <div style="flex:0"><button class="btn secondary" id="btnLog" disabled data-i18n="logs.read">Read log</button></div>
       </div>
       <pre id="logOut" style="display:none"></pre>
     </div>
@@ -202,7 +251,7 @@
         <div><label data-i18n="cfg.key">Key</label><input id="anyKey" placeholder="global.shaderset"></div>
         <div><label data-i18n="cfg.valueRemove">Value (empty = remove)</label><input id="anyVal" placeholder="none"></div>
       </div>
-      <button class="btn" id="btnCfgSave" data-i18n="cfg.save">Save changes</button>
+      <button class="btn" id="btnCfgSave" disabled data-i18n="cfg.save">Save changes</button>
       <div id="cfgDiff"></div>
       <details style="margin-top:14px"><summary class="dim" data-i18n="cfg.allKeys">View all active keys (redacted)</summary><pre id="cfgRaw"></pre></details>
     </div>
@@ -373,7 +422,7 @@ en:{
   "conn.pubkey":"Public key (install on the box if key login fails)",
   "conn.password":"Password (key bootstrap, or permanent if auth=password)",
   "conn.installKey":"Install key via password","conn.keyHelp":"Installing the key writes to the box's authorized_keys and tests passwordless login right after.",
-  "conn.saved":"Connection saved.","conn.needPass":"Enter the box's current password in the Password field.",
+  "conn.saved":"Connection saved.","conn.offline":"Batocera unreachable — actions blocked until SSH responds","conn.needPass":"Enter the box's current password in the Password field.",
   "conn.sshOk":"SSH OK: ","token.prompt":"App token (CONTROL_TOKEN):","token.invalid":"invalid token",
   "tab.system":"System","tab.config":"Configuration","tab.library":"Library","tab.updates":"Updates / DLC","tab.history":"History",
   "common.loading":"loading…","common.save":"Save","common.close":"Close","common.confirm":"Confirm","common.cancel":"Cancel","common.value":"Value",
@@ -421,7 +470,7 @@ pt:{
   "conn.pubkey":"Chave pública (instale na caixa se o login com chave falhar)",
   "conn.password":"Senha (bootstrap da chave, ou permanente se auth=senha)",
   "conn.installKey":"Instalar chave via senha","conn.keyHelp":"Instalar a chave grava no authorized_keys da caixa e testa o login sem senha em seguida.",
-  "conn.saved":"Conexão salva.","conn.needPass":"Informe a senha atual da caixa no campo Senha.",
+  "conn.saved":"Conexão salva.","conn.offline":"Batocera inacessível — ações bloqueadas até o SSH responder","conn.needPass":"Informe a senha atual da caixa no campo Senha.",
   "conn.sshOk":"SSH OK: ","token.prompt":"Token da app (CONTROL_TOKEN):","token.invalid":"token inválido",
   "tab.system":"Sistema","tab.config":"Configuração","tab.library":"Biblioteca","tab.updates":"Updates / DLC","tab.history":"Histórico",
   "common.loading":"carregando…","common.save":"Salvar","common.close":"Fechar","common.confirm":"Confirmar","common.cancel":"Cancelar","common.value":"Valor",
@@ -463,7 +512,7 @@ pt:{
   "err.network":"falha de rede no upload"
 }};
 let LANG=localStorage.getItem('bcLang')||'en';
-const t=(k,vars={})=>{let s=(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;for(const[v]of Object.entries(vars))s=s.replace('{'+v[0]+'}',v[1]);return s;};
+const t=(k,vars={})=>{let s=(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;for(const[key,val]of Object.entries(vars))s=s.split('{'+key+'}').join(val);return s;};
 function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});
@@ -501,6 +550,20 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
 });
 
 // connection
+let connected=false, probing=false;
+function setConnected(ok){
+  connected=ok;
+  $('#connDot').className='dot '+(ok?'ok':'err');
+  ['btnRestartEs','btnReboot','btnShutdown','btnResApply','btnAudioApply','btnCfgSave','btnLog']
+    .forEach(id=>{$('#'+id).disabled=!ok;});
+  $('#btnInstall').disabled=!(ok&&currentUpload);
+}
+async function checkConn(){
+  if(probing)return; probing=true;
+  try{await api('/api/connection/test',{method:'POST',body:'{}'});setConnected(true);}
+  catch(e){setConnected(false);}
+  probing=false;
+}
 async function loadConn(){
   const c=await api('/api/connection');
   $('#connSummary').textContent=t('conn.summary',{user:c.user,host:c.host,port:c.port,auth:c.auth})+(c.token_required?t('conn.tokenOn'):t('conn.tokenOff'));
@@ -524,7 +587,7 @@ $('#cInstallKey').onclick=async()=>{
   try{const r=await api('/api/connection/install-key',{method:'POST',body:JSON.stringify({password:pw})});toast(r.message,'ok');$('#cPass').value='';loadConn();}
   catch(e){toast(e.message,'err');}
 };
-$('#btnTest').onclick=async()=>{try{const r=await api('/api/connection/test',{method:'POST',body:'{}'});$('#connDot').className='dot ok';toast(t('conn.sshOk')+r.output,'ok');}catch(e){$('#connDot').className='dot err';toast(e.message,'err');}};
+$('#btnTest').onclick=async()=>{try{const r=await api('/api/connection/test',{method:'POST',body:'{}'});setConnected(true);toast(t('conn.sshOk')+r.output,'ok');}catch(e){setConnected(false);toast(e.message,'err');}};
 
 // system
 async function loadSystem(){
@@ -579,7 +642,7 @@ $('#btnAudioApply').onclick=async()=>{
   try{const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({reason:'audio',changes:{'audio.device':$('#audioDev').value,'audio.volume':String($('#audioVol').value)}})});
     toast(t('audio.applied')+JSON.stringify(r.diff||[]),'ok');}catch(e){toast(e.message,'err');}
 };
-const power=async(action,key)=>{if(!await confirmDlg(t(key),t(key)+'?'))return;
+const power=async(action,key)=>{if(!connected)return toast(t('conn.offline'),'err');if(!await confirmDlg(t(key),t(key)+'?'))return;
   try{const r=await api('/api/power',{method:'POST',body:JSON.stringify({action})});toast(r.message,'ok');}catch(e){toast(e.message,'err');}};
 $('#btnReboot').onclick=()=>power('reboot','sys.confirmReboot');
 $('#btnShutdown').onclick=()=>power('shutdown','sys.confirmShutdown');
@@ -606,7 +669,7 @@ async function loadConfig(){
     $('#cfgCommon').innerHTML='<div class="grid">'+COMMON.map(([k,labelKey,type])=>{
       const cur=c.values[k]?.value??'';
       const input=type==='bool'
-        ?`<select data-cfg="${k}"><option value="1" ${cur==='1'?'selected':''}>${esc(t('cfg.on'))}</option><option value="0" ${cur==='0'||cur===''?'selected':''}>${esc(t('cfg.off'))}</option></select>`
+        ?`<input type="checkbox" data-cfg="${k}" ${cur==='1'?'checked':''}>`
         :`<input data-cfg="${k}" value="${esc(cur)}">`;
       return `<div class="cfgField" data-search="${esc((t(labelKey)+' '+k).toLowerCase())}"><label>${esc(t(labelKey))} <span class="dim">${k}</span></label>${input}</div>`;
     }).join('')+'</div>';
@@ -629,7 +692,8 @@ $('#btnCfgSave').onclick=async()=>{
   const changes={};
   document.querySelectorAll('[data-cfg]').forEach(el=>{
     const k=el.dataset.cfg, cur=cfgValues[k]?.value??'';
-    if(String(el.value)!==String(cur))changes[k]=el.value;
+    const v=el.type==='checkbox'?(el.checked?'1':'0'):el.value;
+    if(String(v)!==String(cur))changes[k]=v;
   });
   const ovk=$('#ovKey').value.trim();
   if(ovk)changes[$('#ovSystem').value+'.'+ovk]=$('#ovVal').value;
@@ -781,7 +845,7 @@ async function browseSmb(path){
     const r=await api('/api/smb/list?path='+encodeURIComponent(path));
     const dirs=r.entries.filter(e=>e.is_dir), files=r.entries.filter(e=>!e.is_dir);
     let html=dirs.map(e=>`<div data-dir="${esc(e.path)}"><span class="badge bdir">DIR</span>${esc(e.name)}</div>`).join('');
-    html+=files.map(e=>`<div data-file="${esc(e.path)}" class="${isUpdateFile(e.name)?'':'dim'}"><span class="badge">${esc((e.name.split('.').pop()||'').toUpperCase().slice(0,4))}</span>${esc(e.name)}<span class="sz">${fmtSize(e.size)}</span></div>`).join('');
+    html+=files.map(e=>{const ext=(e.name.split('.').pop()||'').toLowerCase();return `<div data-file="${esc(e.path)}" class="${isUpdateFile(e.name)?'':'dim'}"><span class="badge bx-${esc(ext)}">${esc(ext.toUpperCase().slice(0,4))}</span>${esc(e.name)}<span class="sz">${fmtSize(e.size)}</span></div>`;}).join('');
     $('#smbEntries').innerHTML=html||'<div class="dim">—</div>';
     document.querySelectorAll('#smbEntries [data-dir]').forEach(el=>el.onclick=()=>browseSmb(el.dataset.dir));
     document.querySelectorAll('#smbEntries [data-file]').forEach(el=>el.onclick=()=>{
@@ -820,7 +884,7 @@ function showAnalysis(r){
     ${r.is_pkg===false?`<br><span class="status-bad">${esc(t('upd.badPkg'))}</span>`:''}
     ${r.source?`<br><span class="dim">SMB: ${esc(r.source.path||'')}</span>`:''}
     <br><span class="dim">sha256 ${esc((r.sha256||'').slice(0,16))}…</span></div>`;
-  $('#btnInstall').disabled=false;
+  $('#btnInstall').disabled=!connected;
 }
 $('#btnSmbFetch').onclick=async()=>{
   const p=(smbSelected||halfSmbInput()).trim();
@@ -960,6 +1024,8 @@ if(savedPlatform)$('#upPlatform').value=savedPlatform;
 applyLang();
 loadConn().catch(e=>toast(e.message,'err'));
 loadSystem();
+checkConn();
+setInterval(checkConn,30000);
 </script>
 </body>
 </html>
