@@ -292,6 +292,11 @@
     <div class="card">
       <h2 data-i18n="upd.title">Install update / DLC (your file)</h2>
       <p class="dim" data-i18n="upd.help">Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.</p>
+      <button class="btn" id="btnBatch" disabled data-i18n="upd.batchAll" style="width:100%;margin:2px 0 14px;padding:15px 18px;font-size:15.5px">Install ALL for this console (SMB)</button>
+      <div id="batchBox" style="display:none;margin-bottom:14px">
+        <progress id="batchProg" value="0" max="100"></progress>
+        <span class="dim" id="batchStatus"></span>
+      </div>
       <div class="row">
         <div><label data-i18n="upd.platform">Platform / emulator</label>
           <select id="upPlatform">
@@ -315,11 +320,6 @@
       </div>
       <div class="row">
         <div><label data-i18n="upd.targetGame">Target game</label><input id="upTargetFilter" style="margin-bottom:6px" data-i18n-ph="upd.targetFilter" placeholder="Filter target games…"><select id="upTarget"><option value="">—</option></select></div>
-        <div style="flex:0"><button class="btn" id="btnBatch" data-i18n="upd.batchAll">Install ALL for this console (SMB)</button></div>
-      </div>
-      <div id="batchBox" style="display:none;margin-top:8px">
-        <progress id="batchProg" value="0" max="100"></progress>
-        <span class="dim" id="batchStatus"></span>
       </div>
 
       <div id="srcUpload">
@@ -558,6 +558,11 @@ function setConnected(ok){
   ['btnRestartEs','btnReboot','btnShutdown','btnResApply','btnAudioApply','btnCfgSave','btnLog']
     .forEach(id=>{$('#'+id).disabled=!ok;});
   $('#btnInstall').disabled=!(ok&&currentUpload);
+  refreshBatchBtn();
+}
+function refreshBatchBtn(){
+  const inst=['rpcs3','switch-eden','switch-ryujinx'].includes($('#upPlatform').value);
+  $('#btnBatch').disabled=!(connected&&inst);
 }
 async function checkConn(){
   if(probing)return; probing=true;
@@ -756,6 +761,7 @@ function syncPsnAvailability(){
     document.querySelector('input[name="upSource"][value="upload"]').checked=true;
     applySourcePanels();
   }
+  refreshBatchBtn();
 }
 document.querySelectorAll('input[name="upSource"]').forEach(r=>r.onchange=applySourcePanels);
 $('#upPlatform').onchange=e=>{
@@ -813,14 +819,14 @@ $('#btnBatch').onclick=async()=>{
         $('#batchProg').value=j.total?Math.round(j.done/j.total*100):0;
         $('#batchStatus').textContent=t('upd.batchRunning',{done:j.done,total:j.total,current:j.current||''});
         if(j.state==='done'){
-          clearInterval(batchTimer);batchTimer=null;btn.disabled=false;
+          clearInterval(batchTimer);batchTimer=null;refreshBatchBtn();
           const skipped=j.results.filter(x=>x.status==='skipped-already-installed').length;
           const ok=j.results.filter(x=>x.status!=='failed'&&x.status!=='skipped-already-installed').length;
           const fail=j.results.length-ok-skipped;
           toast(t('upd.batchDone',{ok,skip:skipped,fail}),fail?'err':'ok');
           $('#batchStatus').textContent=t('upd.batchDone',{ok,skip:skipped,fail});
         }
-      }catch(e){clearInterval(batchTimer);batchTimer=null;btn.disabled=false;toast(e.message,'err');}
+      }catch(e){clearInterval(batchTimer);batchTimer=null;refreshBatchBtn();toast(e.message,'err');}
     };
     poll();
     batchTimer=setInterval(poll,2000);
