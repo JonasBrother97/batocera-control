@@ -136,6 +136,7 @@
   .srcpick label:has(input:checked){background:var(--grad);color:#fff;font-weight:650}
   .srcpick label:has(input:checked) span{color:#fff}
   .srcpick input{accent-color:#fff;width:auto}
+  .srcpick label:has(input:disabled){opacity:.35;pointer-events:none}
 
   .smbentries{border:1px solid var(--line);border-radius:13px;max-height:260px;overflow:auto;background:rgba(255,255,255,.025)}
   .smbentries div{display:flex;align-items:center;padding:8px 12px;cursor:pointer;font-size:13.5px;border-bottom:1px solid rgba(148,163,184,.08)}
@@ -741,13 +742,22 @@ async function loadPs3Card(){
 }
 
 // updates: source switch
-document.querySelectorAll('input[name="upSource"]').forEach(r=>r.onchange=()=>{
+function applySourcePanels(){
   const v=document.querySelector('input[name="upSource"]:checked').value;
   $('#srcUpload').style.display=v==='upload'?'block':'none';
   $('#srcSmb').style.display=v==='smb'?'block':'none';
   $('#srcPsn').style.display=v==='psn'?'block':'none';
   if(v==='smb')loadSmbStatus();
-});
+}
+function syncPsnAvailability(){
+  const isPs3=$('#upPlatform').value==='rpcs3';
+  document.querySelector('input[name="upSource"][value="psn"]').disabled=!isPs3;
+  if(!isPs3&&document.querySelector('input[name="upSource"]:checked').value==='psn'){
+    document.querySelector('input[name="upSource"][value="upload"]').checked=true;
+    applySourcePanels();
+  }
+}
+document.querySelectorAll('input[name="upSource"]').forEach(r=>r.onchange=applySourcePanels);
 $('#upPlatform').onchange=e=>{
   const v=e.target.value;
   const ACCEPT={rpcs3:'.pkg,.rap','switch-eden':'.nsp,.xci',ps4:'.zip',xbox360:'.zip,.7z',wiiu:'.zip',psvita:'.zip,.vpk','3ds':'.cia',psp:'.zip'};
@@ -762,6 +772,7 @@ $('#upPlatform').onchange=e=>{
   document.querySelectorAll('#smbEntries [data-file]').forEach(x=>x.classList.remove('sel'));
   $('#batchBox').style.display='none';
   localStorage.setItem('bcPlatform',v);
+  syncPsnAvailability();
   loadTargets();
 };
 
@@ -1020,6 +1031,7 @@ $('#smbScanFilter').addEventListener('input',e=>filterOptions('#smbScanSel',e.ta
 
 const savedPlatform=localStorage.getItem('bcPlatform');
 if(savedPlatform)$('#upPlatform').value=savedPlatform;
+syncPsnAvailability();
 
 applyLang();
 loadConn().catch(e=>toast(e.message,'err'));
