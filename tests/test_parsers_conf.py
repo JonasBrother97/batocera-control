@@ -155,5 +155,26 @@ class TestStore(unittest.TestCase):
             self.assertIsNone(s.find_by_sha("switch-eden", "nope"))
 
 
+class TestPsnUpdates(unittest.TestCase):
+    SAMPLE = """<?xml version='1.0' encoding='UTF-8'?>
+<titlepatch status="alive" titleid="BLUS30145"><tag name="BLUS30145_T0" popup="true" signoff="true"><package version="01.01" size="22058464" sha1sum="db80c276f444fc695980214933111ef33abf9f44" url="http://b0.ww.np.dl.playstation.net/tppkg/np/BLUS30145/BLUS30145_T0/9c390567a1929816/UP0002-BLUS30145_00-PROTOPATCH000001-A0101-V0100-PE.pkg" ps3_system_ver="02.5000"><paramsfo><TITLE>[PROTOTYPE]</TITLE></paramsfo></package></tag></titlepatch>"""
+
+    def test_parse(self):
+        import psn_updates
+        got = psn_updates.parse_updates_xml(self.SAMPLE, "BLUS30145")
+        self.assertEqual(got["title"], "[PROTOTYPE]")
+        self.assertEqual(len(got["updates"]), 1)
+        u = got["updates"][0]
+        self.assertEqual(u["version"], "01.01")
+        self.assertEqual(u["size"], 22058464)
+        self.assertTrue(u["url"].endswith(".pkg"))
+
+    def test_normalize(self):
+        import psn_updates
+        self.assertEqual(psn_updates.normalize_title_id("bces-00065"), "BCES00065")
+        with self.assertRaises(ValueError):
+            psn_updates.normalize_title_id("nope")
+
+
 if __name__ == "__main__":
     unittest.main()

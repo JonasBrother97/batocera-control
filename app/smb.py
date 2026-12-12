@@ -184,7 +184,6 @@ def scan(cfg: SmbConfig, max_depth: int = 4, cap: int = 300) -> list[dict]:
 
 
 def fetch(cfg: SmbConfig, remote_path: str, dest: Path, timeout: int = 3600) -> int:
-    """Download one SMB file to a local staging path. Returns size copied."""
     remote_path = remote_path.strip("/")
     if not remote_path or ".." in Path(remote_path).parts or '"' in remote_path:
         raise ValueError("invalid remote path")
@@ -197,3 +196,21 @@ def fetch(cfg: SmbConfig, remote_path: str, dest: Path, timeout: int = 3600) -> 
     if not dest.exists():
         raise RuntimeError("smbclient get did not produce a local file")
     return dest.stat().st_size
+
+
+def put(cfg: SmbConfig, local: Path, remote_path: str, timeout: int = 3600) -> None:
+    """Upload a local file to the share, creating parent dirs as needed."""
+    remote_path = remote_path.strip("/")
+    if not remote_path or ".." in Path(remote_path).parts or '"' in remote_path:
+        raise ValueError("invalid remote path")
+    parts = remote_path.split("/")
+    name, parent = parts[-1], "/".join(parts[:-1])
+    cmds = []
+    if parent:
+        cur = ""
+        for seg in parent.split("/"):
+            cur = f"{cur}/{seg}" if cur else seg
+            cmds.append(f"mkdir {_q(cur)}")  # errors ignored if it exists
+        cmds.append(f"cd {_q(parent)}")
+    cmds.append(f"put {_q(str(local))} {_q(name)}")
+    _smbclient(cfg, "; ".join(cmds), timeout=timeout)

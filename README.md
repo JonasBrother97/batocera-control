@@ -25,6 +25,7 @@ terceiros — uploads são arquivos do usuário, validados e registrados.
 | Updates/DLC — Switch | upload `.nsp`/`.xci` → extrai `.nca`/`.tik` (PFS0/HFS0) → copia pro `Contents/registered` do Eden (addon) ou Ryujinx, com rollback por arquivo |
 | Histórico | ledger SQLite de instalações e eventos; rollback remove só arquivos copiados pela instalação |
 | SMB | fonte de arquivos no share Samba: scan automático (pula ROMs de jogos), dropdown do que foi achado e browser de pastas; fetch baixa pra staging da app e entra no mesmo pipeline de install. Config em Connection → SMB share (padrão: share guest da própria caixa) |
+| PSN updates | busca de title updates PS3 nos servidores oficiais da Sony por title ID (estilo Rusty-PSN/PySN): lista versões, baixa com verificação SHA-1, salva cópia em `roms/ps3_update/update/` no SMB e instala via RPCS3. DLC não vem por essa via (só PSN Store) |
 | i18n | UI em inglês com toggle EN/PT-BR (`localStorage`); mensagens do backend em inglês |
 
 Arquivos já encontrados no SMB atual: `roms/switch_update/update/*.nsp` e

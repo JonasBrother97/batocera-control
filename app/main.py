@@ -29,6 +29,7 @@ from pydantic import BaseModel
 
 import conf as conf_mod
 import parsers
+import psn_updates
 import smb as smb_mod
 import ssh_exec
 from smb import SmbConfig
@@ -686,6 +687,63 @@ def smb_fetch(body: SmbFetchIn):
         raise HTTPException(502, f"SMB fetch failed: {exc}")
     analysis = _analysis_for(dest, Path(remote).name)
     analysis["source"] = {"type": "smb", "path": remote}
+    return analysis
+
+
+# --------------------------------------------------------------- PSN updates (Rusty-PSN style)
+@app.get("/api/ps3/updates")
+def ps3_updates(title_id: str):
+    try:
+        tid = psn_updates.normalize_title_id(title_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    try:
+        return psn_updates.fetch_updates(tid)
+    except Exception as e:
+        raise HTTPException(502, f"Sony server lookup failed: {e}")
+
+
+class PsnDownloadIn(BaseModel):
+    title_id: str
+    version: str
+
+
+@app.post("/api/ps3/updates/download")
+def ps3_updates_download(body: PsnDownloadIn):
+    try:
+        tid = psn_updates.normalize_title_id(body.title_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    try:
+        meta = psn_updates.fetch_updates(tid)
+    except Exception as e:
+        raise HTTPException(502, f"Sony server lookup failed: {e}")
+    pkg = next((u for u in meta["updates"] if u["version"] == body.version), None)
+    if pkg is None:
+        raise HTTPException(404, f"version {body.version} not found for {tid} on Sony servers")
+    basename = Path(pkg["url"].split("?")[0]).name
+    upload_id = uuid.uuid4().hex[:16]
+    dest = STAGING_DIR / upload_id / basename
+    try:
+        dl = psn_updates.download(pkg["url"], dest, pkg.get("sha1"))
+    except Exception as e:
+        raise HTTPException(502, f"download failed: {e}")
+    if dl["sha1_ok"] is False:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(502, "SHA-1 mismatch - download corrupted, file discarded")
+    analysis = _analysis_for(dest, basename)
+    analysis["source"] = {"type": "psn", "title_id": tid,
+                          "version": pkg["version"], "url": pkg["url"]}
+    analysis["sha1_ok"] = dl["sha1_ok"]
+    smb_path = f"roms/ps3_update/update/{basename}"
+    try:
+        smb_mod.put(effective_smb(), dest, smb_path)
+        analysis["smb_saved"] = smb_path
+    except Exception as e:
+        analysis["smb_saved"] = None
+        analysis["smb_error"] = str(e)[:240]
+    store.add_event("psn-download",
+                    f"{tid} v{pkg['version']} -> {basename} (smb: {analysis['smb_saved']})")
     return analysis
 
 
