@@ -97,6 +97,7 @@ def list_dir(cfg: SmbConfig, path: str = "") -> list[dict]:
     entries = _parse_ls(_smbclient(cfg, cmds, timeout=60))
     for e in entries:
         e["path"] = f"{path}/{e['name']}" if path else e["name"]
+    entries.sort(key=lambda e: (not e["is_dir"], e["name"].lower()))
     return entries
 
 

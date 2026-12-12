@@ -493,6 +493,30 @@ def systems():
     return {"systems": result}
 
 
+def _shell_quote(s: str) -> str:
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+@app.get("/api/games/search")
+def games_search(q: str = ""):
+    """Search game names across all systems (roms entries, depth <=2)."""
+    q = q.strip()
+    if len(q) < 2:
+        return {"results": []}
+    pattern = "*" + q + "*"
+    cmd = (f"find /userdata/roms -maxdepth 2 -iname {_shell_quote(pattern)} "
+           f"! -name gamelist.xml ! -name _info.txt ! -name images ! -name videos "
+           f"2>/dev/null | head -100")
+    rc, out, _ = ssh(cmd, timeout=120)
+    results = []
+    if rc == 0:
+        for line in out.splitlines():
+            parts = line.split("/")
+            if len(parts) >= 5:
+                results.append({"system": parts[3], "name": "/".join(parts[4:])})
+    return {"results": results}
+
+
 @app.get("/api/games/{system}")
 def games(system: str):
     if not _SYSTEM_RE.match(system):
@@ -572,6 +596,8 @@ class SmbSettingsIn(BaseModel):
 
 @app.post("/api/smb/settings")
 def smb_settings(body: SmbSettingsIn):
+    global _scan_cache
+    _scan_cache = None
     if body.host is not None:
         smb_cfg.host = body.host.strip()
     if body.share is not None:
@@ -595,20 +621,33 @@ def smb_list(path: str = ""):
     return {"path": path.strip("/"), "entries": entries}
 
 
+_scan_cache: tuple[float, list[dict]] | None = None
+
+
+def _scan_cached(force: bool = False) -> list[dict]:
+    global _scan_cache
+    now = time.time()
+    if not force and _scan_cache and now - _scan_cache[0] < 60:
+        return _scan_cache[1]
+    files = smb_mod.scan(effective_smb())
+    _scan_cache = (now, files)
+    return files
+
+
 @app.get("/api/smb/scan")
-def smb_scan():
+def smb_scan(force: bool = False):
     try:
-        files = smb_mod.scan(effective_smb())
+        files = _scan_cached(force=force)
     except Exception as exc:
         raise HTTPException(502, f"SMB scan failed: {exc}")
-    return {"files": files, "count": len(files)}
+    return {"files": files, "count": len(files), "cached": not force}
 
 
 @app.get("/api/smb/sources")
 def smb_sources():
     """Per-system counts under the canonical update/DLC folders."""
     try:
-        files = smb_mod.scan(effective_smb())
+        files = _scan_cached()
     except Exception as exc:
         raise HTTPException(502, f"SMB scan failed: {exc}")
     out = []
@@ -907,7 +946,7 @@ def install_batch(body: BatchIn):
         raise HTTPException(400, "unknown platform")
     prefix, exts = _BATCH_FOLDERS[body.platform]
     try:
-        scanned = smb_mod.scan(effective_smb())
+        scanned = _scan_cached(force=True)
     except Exception as exc:
         raise HTTPException(502, f"SMB scan failed: {exc}")
     files = [f for f in scanned if f["path"].startswith(prefix)

@@ -114,6 +114,8 @@
     <div class="card">
       <h2><span data-i18n="cfg.title">Configuration</span> (<code>batocera.conf</code>)</h2>
       <p class="dim" data-i18n="cfg.help">Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.</p>
+      <label data-i18n="cfg.filter">Filter settings…</label>
+      <input id="cfgFilter" style="margin-bottom:10px" data-i18n-ph="cfg.filter">
       <div id="cfgCommon"></div>
       <h3 data-i18n="cfg.perSystem">Per-system override</h3>
       <div class="row">
@@ -141,8 +143,15 @@
     <div class="card">
       <h2 data-i18n="lib.title">Systems / ROMs</h2>
       <p class="dim"><code>/userdata/roms</code> <span data-i18n="lib.help">is shared from the homelab (CIFS). Click a system to list it.</span></p>
-      <div id="sysChips"></div>
+      <label data-i18n="lib.searchGames">Search games in all systems…</label>
+      <input id="gameSearch" data-i18n-ph="lib.searchGames">
+      <div id="gameSearchResults"></div>
+      <label style="margin-top:10px" data-i18n="lib.sysFilter">Filter systems…</label>
+      <input id="sysFilter" data-i18n-ph="lib.sysFilter">
+      <div id="sysChips" style="margin-top:6px"></div>
       <h3 id="gamesTitle"></h3>
+      <label data-i18n="lib.gameFilter">Filter games…</label>
+      <input id="gameFilter" data-i18n-ph="lib.gameFilter">
       <div id="gamesList" class="dim">—</div>
     </div>
     <div class="card" id="ps3Card" style="display:none">
@@ -180,7 +189,7 @@
         <label><input type="radio" name="upSource" value="smb"> <span data-i18n="upd.srcSmb">SMB share</span></label>
       </div>
       <div class="row">
-        <div><label data-i18n="upd.targetGame">Target game</label><select id="upTarget"><option value="">—</option></select></div>
+        <div><label data-i18n="upd.targetGame">Target game</label><input id="upTargetFilter" style="margin-bottom:6px" data-i18n-ph="upd.targetFilter" placeholder="Filter target games…"><select id="upTarget"><option value="">—</option></select></div>
         <div style="flex:0"><button class="btn" id="btnBatch" data-i18n="upd.batchAll">Install ALL for this console (SMB)</button></div>
       </div>
       <div id="batchBox" style="display:none;margin-top:8px">
@@ -199,6 +208,7 @@
         <div id="smbSources" class="dim"></div>
         <div class="row">
           <div style="flex:2"><label data-i18n="smb.found">Found update/DLC files</label>
+            <input id="smbScanFilter" style="margin-bottom:6px" data-i18n-ph="smb.scanFilter">
             <select id="smbScanSel"><option value="">—</option></select></div>
           <div style="flex:0"><button class="btn secondary" id="btnSmbScan" data-i18n="smb.scan">Scan automatically</button></div>
         </div>
@@ -225,6 +235,8 @@
   <section class="tab" id="tab-hist">
     <div class="card">
       <h2 data-i18n="hist.installs">Update/DLC installations</h2>
+      <label data-i18n="hist.filter">Filter history…</label>
+      <input id="histFilter" style="margin-bottom:8px" data-i18n-ph="hist.filter">
       <div id="ledger"><span class="dim" data-i18n="common.loading">loading…</span></div>
     </div>
     <div class="card">
@@ -291,7 +303,7 @@ en:{
   "res.confirm":"Write {body} to batocera.conf (automatic backup first)? If the TV goes black, revert under Configuration → Backups.",
   "audio.title":"Audio","audio.device":"Device","audio.volume":"Volume (0-100)","audio.apply":"Apply audio","audio.applied":"Audio applied: ",
   "logs.title":"Logs","logs.file":"File","logs.read":"Read log",
-  "cfg.title":"Configuration","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
+  "cfg.title":"Configuration","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
   "cfg.perSystem":"Per-system override","cfg.system":"System","cfg.option":"Option","cfg.anyKey":"Arbitrary key (allowlist)","cfg.key":"Key","cfg.valueRemove":"Value (empty = remove)",
   "cfg.save":"Save changes","cfg.allKeys":"View all active keys (redacted)","cfg.backups":"batocera.conf backups","cfg.none":"no backups yet (created on every save)",
   "cfg.restore":"Restore","cfg.confirmRestore":"Restore {path}? The current file becomes a new backup first.","cfg.applied":"Applied. Backup: ","cfg.noEffective":"No effective changes.","cfg.nothing":"Nothing changed.",
@@ -299,22 +311,22 @@ en:{
   "cfg.k.rewind":"Rewind","cfg.k.autosave":"Autosave/savestate","cfg.k.shaderset":"Shader set","cfg.k.bezel":"Bezel/decoration","cfg.k.hud":"HUD (perf/game/none)",
   "cfg.k.ra":"RetroAchievements","cfg.k.hdr":"HDR","cfg.k.vrr":"VRR (FreeSync)","cfg.k.updates":"Batocera update check","cfg.k.channel":"Channel (stable/butterfly)",
   "cfg.k.bluetooth":"Bluetooth","cfg.k.bgmusic":"ES background sounds","cfg.k.splash":"Splash screen","cfg.on":"1 (on)","cfg.off":"0 (off)",
-  "lib.title":"Systems / ROMs","lib.help":"is shared from the homelab (CIFS). Click a system to list it.","lib.noSelection":"no system selected","lib.empty":"(empty)",
+  "lib.title":"Systems / ROMs","lib.searchGames":"Search games in all systems…","lib.sysFilter":"Filter systems…","lib.gameFilter":"Filter games…","lib.results":"{n} result(s)","lib.help":"is shared from the homelab (CIFS). Click a system to list it.","lib.noSelection":"no system selected","lib.empty":"(empty)",
   "lib.ps3Installed":"PS3 — installed titles (RPCS3)","lib.ps3None":"no titles in dev_hdd0/game (updates/DLC appear here after installing)",
   "lib.ps3Patches":"RPCS3 patches (inventory)","lib.ps3PatchesHelp":"and per-game configs. Toggling individual patches is still done in RPCS3's Patch Manager.",
   "lib.titleId":"Title ID","lib.titleCol":"Title",
   "upd.title":"Install update / DLC (your file)",
   "upd.help":"Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.",
-  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Target game","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console (SMB)","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
+  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Target game","upd.targetFilter":"Filter target games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console (SMB)","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
   "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.drop":"Drag the file here or",
   "upd.install":"Install on the box","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
   "upd.ncas":"NCAs in container: ","upd.badPkg":"unrecognized PKG header","upd.badContainer":"container: ",
-  "smb.title":"SMB share (update/DLC files)","smb.share":"Share","smb.found":"Found update/DLC files","smb.scan":"Scan automatically",
+  "smb.title":"SMB share (update/DLC files)","smb.share":"Share","smb.found":"Found update/DLC files","smb.scanFilter":"Filter found files…","smb.scan":"Scan automatically",
   "smb.browse":"Browse the share","smb.open":"Open","smb.up":"Up","smb.selected":"Selected file","smb.fetch":"Fetch from SMB",
   "smb.status":"{host}/{share} as {user} — reachable","smb.statusDown":"{host}/{share} — NOT reachable","smb.noneFound":"no update/DLC files found on the share — browse manually below","smb.sources":"Update/DLC folders on this share","smb.folder":"folder","smb.folderNoFetch":"Folder-based packages (PS4/Wii U/PSP) can't be fetched yet — there is no installer for them in the app yet.",
   "smb.scanned":"{n} file(s) found on the share","smb.pickFirst":"pick a file in the browser first","smb.fetching":"fetching from SMB…",
-  "hist.installs":"Update/DLC installations","hist.events":"Events","hist.when":"When","hist.platform":"Platform","hist.file":"File","hist.status":"Status","hist.detail":"Detail","hist.type":"Type",
+  "hist.installs":"Update/DLC installations","hist.filter":"Filter history…","hist.events":"Events","hist.when":"When","hist.platform":"Platform","hist.file":"File","hist.status":"Status","hist.detail":"Detail","hist.type":"Type",
   "hist.none":"no installations yet","hist.rollback":"Rollback","hist.confirmRollback":"Remove the files copied by installation #{id}? Data already installed inside the emulator is not deleted.",
   "err.network":"network failure on upload"
 },
@@ -339,7 +351,7 @@ pt:{
   "res.confirm":"Gravar {body} no batocera.conf (com backup automático antes)? Se a TV ficar sem imagem, reverta em Configuração → Backups.",
   "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume (0-100)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ",
   "logs.title":"Logs","logs.file":"Arquivo","logs.read":"Ler log",
-  "cfg.title":"Configuração","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
+  "cfg.title":"Configuração","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
   "cfg.perSystem":"Override por sistema","cfg.system":"Sistema","cfg.option":"Opção","cfg.anyKey":"Chave arbitrária (allowlist)","cfg.key":"Chave","cfg.valueRemove":"Valor (vazio = remover)",
   "cfg.save":"Salvar alterações","cfg.allKeys":"Ver todas as chaves ativas (redigidas)","cfg.backups":"Backups do batocera.conf","cfg.none":"nenhum backup ainda (criados a cada gravação)",
   "cfg.restore":"Restaurar","cfg.confirmRestore":"Restaurar {path}? O atual vira um novo backup antes.","cfg.applied":"Aplicado. Backup: ","cfg.noEffective":"Sem mudanças efetivas.","cfg.nothing":"Nada alterado.",
@@ -347,22 +359,22 @@ pt:{
   "cfg.k.rewind":"Rewind","cfg.k.autosave":"Autosave/savestate","cfg.k.shaderset":"Shader set","cfg.k.bezel":"Bezel/decoration","cfg.k.hud":"HUD (perf/game/none)",
   "cfg.k.ra":"RetroAchievements","cfg.k.hdr":"HDR","cfg.k.vrr":"VRR (FreeSync)","cfg.k.updates":"Check de updates do Batocera","cfg.k.channel":"Canal (stable/butterfly)",
   "cfg.k.bluetooth":"Bluetooth","cfg.k.bgmusic":"Sons de fundo do ES","cfg.k.splash":"Splash screen","cfg.on":"1 (ligado)","cfg.off":"0 (desligado)",
-  "lib.title":"Sistemas / ROMs","lib.help":"é compartilhado do homelab (CIFS). Clique num sistema para listar.","lib.noSelection":"nenhum sistema selecionado","lib.empty":"(vazio)",
+  "lib.title":"Sistemas / ROMs","lib.searchGames":"Buscar jogos em todos os sistemas…","lib.sysFilter":"Filtrar sistemas…","lib.gameFilter":"Filtrar jogos…","lib.results":"{n} resultado(s)","lib.help":"é compartilhado do homelab (CIFS). Clique num sistema para listar.","lib.noSelection":"nenhum sistema selecionado","lib.empty":"(vazio)",
   "lib.ps3Installed":"PS3 — títulos instalados (RPCS3)","lib.ps3None":"nenhum título em dev_hdd0/game (updates/DLC aparecem aqui após instalar)",
   "lib.ps3Patches":"Patches do RPCS3 (inventário)","lib.ps3PatchesHelp":"e configs por jogo. Ligar/desligar patch específico ainda é feito no Patch Manager do RPCS3.",
   "lib.titleId":"Title ID","lib.titleCol":"Título",
   "upd.title":"Instalar update / DLC (arquivo seu)",
   "upd.help":"Nada é baixado de terceiros: você fornece o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch); a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.",
-  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo de destino","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
+  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo de destino","upd.targetFilter":"Filtrar jogos de destino…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
   "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.drop":"Arraste o arquivo aqui ou",
   "upd.install":"Instalar na caixa","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
   "upd.ncas":".nca no container: ","upd.badPkg":"cabeçalho PKG não reconhecido","upd.badContainer":"container: ",
-  "smb.title":"Share SMB (arquivos de update/DLC)","smb.share":"Share","smb.found":"Arquivos de update/DLC encontrados","smb.scan":"Buscar automaticamente",
+  "smb.title":"Share SMB (arquivos de update/DLC)","smb.share":"Share","smb.found":"Arquivos de update/DLC encontrados","smb.scanFilter":"Filtrar arquivos encontrados…","smb.scan":"Buscar automaticamente",
   "smb.browse":"Navegar no share","smb.open":"Abrir","smb.up":"Subir","smb.selected":"Arquivo selecionado","smb.fetch":"Buscar do SMB",
   "smb.status":"{host}/{share} como {user} — acessível","smb.statusDown":"{host}/{share} — NÃO acessível","smb.noneFound":"nenhum arquivo de update/DLC encontrado no share — navegue manualmente abaixo","smb.sources":"Pastas de update/DLC neste share","smb.folder":"pasta","smb.folderNoFetch":"Pacotes em pasta (PS4/Wii U/PSP) ainda não podem ser buscados — não há instalador pra eles na app ainda.",
   "smb.scanned":"{n} arquivo(s) encontrado(s) no share","smb.pickFirst":"selecione um arquivo no navegador primeiro","smb.fetching":"buscando do SMB…",
-  "hist.installs":"Instalações de update/DLC","hist.events":"Eventos","hist.when":"Quando","hist.platform":"Plataforma","hist.file":"Arquivo","hist.status":"Status","hist.detail":"Detalhe","hist.type":"Tipo",
+  "hist.installs":"Instalações de update/DLC","hist.filter":"Filtrar histórico…","hist.events":"Eventos","hist.when":"Quando","hist.platform":"Plataforma","hist.file":"Arquivo","hist.status":"Status","hist.detail":"Detalhe","hist.type":"Tipo",
   "hist.none":"nenhuma instalação ainda","hist.rollback":"Rollback","hist.confirmRollback":"Remover os arquivos copiados pela instalação #{id}? Dados já instalados dentro do emulador não são apagados.",
   "err.network":"falha de rede no upload"
 }};
@@ -371,6 +383,7 @@ const t=(k,vars={})=>{let s=(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;for(const
 function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});
+  document.querySelectorAll('[data-i18n-ph]').forEach(el=>{el.placeholder=t(el.dataset.i18nPh);});
   $('#langEn').classList.toggle('on',LANG==='en');
   $('#langPt').classList.toggle('on',LANG==='pt-BR');
 }
@@ -505,9 +518,10 @@ async function loadConfig(){
       const input=type==='bool'
         ?`<select data-cfg="${k}"><option value="1" ${cur==='1'?'selected':''}>${esc(t('cfg.on'))}</option><option value="0" ${cur==='0'||cur===''?'selected':''}>${esc(t('cfg.off'))}</option></select>`
         :`<input data-cfg="${k}" value="${esc(cur)}">`;
-      return `<div><label>${esc(t(labelKey))} <span class="dim">${k}</span></label>${input}</div>`;
+      return `<div class="cfgField" data-search="${esc((t(labelKey)+' '+k).toLowerCase())}"><label>${esc(t(labelKey))} <span class="dim">${k}</span></label>${input}</div>`;
     }).join('')+'</div>';
-    $('#cfgRaw').textContent=Object.entries(c.values).map(([k,v])=>`${k}=${v.value}`).join('\n');
+    const rawText=Object.entries(c.values).map(([k,v])=>`${k}=${v.value}`).join('\n');
+    $('#cfgRaw').textContent=rawText;$('#cfgRaw').dataset.full=rawText;
     const b=await api('/api/config/backups');
     $('#cfgBackups').innerHTML=b.backups.length
       ?'<table><tr><th>'+esc(t('cfg.backups'))+'</th><th></th></tr>'+b.backups.map(x=>`<tr><td>${esc(x)}</td><td><button class="btn secondary" style="margin:0;padding:4px 10px" onclick="rollbackCfg('${esc(x)}')">${esc(t('cfg.restore'))}</button></td></tr>`).join('')+'</table>'
@@ -544,16 +558,23 @@ async function loadBiblio(){
   try{
     const s=await api('/api/systems');
     $('#sysChips').innerHTML=s.systems.map(x=>`<span class="chip" data-sys="${esc(x.system)}">${esc(x.system)} · ${x.count}</span>`).join('');
-    document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=async()=>{
-      document.querySelectorAll('[data-sys]').forEach(x=>x.classList.remove('on'));ch.classList.add('on');
-      $('#gamesTitle').textContent=ch.dataset.sys;$('#gamesList').textContent=t('common.loading');
-      $('#ps3Card').style.display=ch.dataset.sys==='ps3'?'block':'none';
-      if(ch.dataset.sys==='ps3')loadPs3Card();
-      try{const g=await api('/api/games/'+ch.dataset.sys);
-        $('#gamesList').innerHTML=g.games.length?'<ul>'+g.games.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':`<span class="dim">${esc(t('lib.empty'))}</span>`;
-      }catch(e){$('#gamesList').textContent=e.message;}
-    });
+    document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=()=>selectSystem(ch.dataset.sys));
   }catch(e){toast(e.message,'err');}
+}
+async function selectSystem(sys, highlight=''){
+  document.querySelectorAll('[data-sys]').forEach(x=>x.classList.toggle('on',x.dataset.sys===sys));
+  $('#gamesTitle').textContent=sys;$('#gamesList').textContent=t('common.loading');
+  $('#ps3Card').style.display=sys==='ps3'?'block':'none';
+  if(sys==='ps3')loadPs3Card();
+  $('#gameFilter').value=highlight;
+  try{const g=await api('/api/games/'+sys);
+    $('#gamesList').innerHTML=g.games.length?'<ul>'+g.games.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':`<span class="dim">${esc(t('lib.empty'))}</span>`;
+    applyGameFilter();
+  }catch(e){$('#gamesList').textContent=e.message;}
+}
+function applyGameFilter(){
+  const q=($('#gameFilter')?.value||'').toLowerCase();
+  document.querySelectorAll('#gamesList li').forEach(li=>{li.style.display=!q||li.textContent.toLowerCase().includes(q)?'':'none';});
 }
 async function loadPs3Card(){
   try{
@@ -584,6 +605,7 @@ $('#upPlatform').onchange=e=>{
   smbSelected='';$('#smbSelected').value='';
   document.querySelectorAll('#smbEntries [data-file]').forEach(x=>x.classList.remove('sel'));
   $('#batchBox').style.display='none';
+  localStorage.setItem('bcPlatform',v);
   loadTargets();
 };
 
@@ -649,7 +671,7 @@ async function loadSmbStatus(){
       ?t('smb.status',{host:s.host,share:s.share,user})
       :t('smb.statusDown',{host:s.host,share:s.share})+(s.error?' — '+s.error.slice(0,160):'');
     $('#smbStatus').className=s.reachable?'dim status-ok':'dim status-bad';
-    if(s.reachable&&!$('#smbEntries').children.length)browseSmb('');
+    if(s.reachable&&!$('#smbEntries').children.length)browseSmb(localStorage.getItem('bcSmbPath')||'');
     if(s.reachable){
       try{
         const src=await api('/api/smb/sources');
@@ -660,6 +682,7 @@ async function loadSmbStatus(){
 }
 async function browseSmb(path){
   smbPath=path;$('#smbPathInput').value=path;
+  localStorage.setItem('bcSmbPath',path);
   $('#smbEntries').innerHTML='<div>'+esc(t('common.loading'))+'</div>';
   try{
     const r=await api('/api/smb/list?path='+encodeURIComponent(path));
@@ -680,10 +703,13 @@ $('#btnSmbUp').onclick=()=>{const parts=smbPath.split('/').filter(Boolean);parts
 $('#btnSmbScan').onclick=async()=>{
   const btn=$('#btnSmbScan');btn.disabled=true;
   try{
-    const r=await api('/api/smb/scan');
+    const r=await api('/api/smb/scan?force=true');
     const sel=$('#smbScanSel');
     smbScanKind={}; r.files.forEach(f=>{smbScanKind[f.path]=f.kind||'file';});
-    sel.innerHTML='<option value="">—</option>'+r.files.map(f=>`<option value="${esc(f.path)}">${esc(f.path)} (${f.kind==='folder'?esc(t('smb.folder')):fmtSize(f.size)})</option>`).join('');
+    sel.innerHTML='<option value="">—</option>'+r.files.map(f=>{
+      const parts=f.path.split('/');const base=parts.pop();const parent=parts.join('/');
+      return `<option value="${esc(f.path)}">${esc(base)} — ${esc(parent)} (${f.kind==='folder'?esc(t('smb.folder')):fmtSize(f.size)})</option>`;
+    }).join('');
     if(r.files.length){selectSmbFile(r.files[0].path);sel.value=r.files[0].path;}
     toast(t('smb.scanned',{n:r.count})+(r.count?'':' — '+t('smb.noneFound')),'info');
   }catch(e){toast(e.message,'err');}
@@ -765,6 +791,54 @@ window.rollbackInstall=async id=>{
   try{const r=await api('/api/installs/'+id+'/rollback',{method:'POST',body:'{}'});toast(r.message,'ok');loadLedger();}
   catch(e){toast(e.message,'err');}
 };
+
+// ---- search/filter wiring (Library, Config, History, Updates) ----
+$('#sysFilter').addEventListener('input',e=>{
+  const q=e.target.value.toLowerCase();
+  document.querySelectorAll('[data-sys]').forEach(ch=>{ch.style.display=!q||ch.dataset.sys.includes(q)?'':'none';});
+});
+$('#gameFilter').addEventListener('input',applyGameFilter);
+let searchTimer=null;
+$('#gameSearch').addEventListener('input',e=>{
+  clearTimeout(searchTimer);
+  const q=e.target.value.trim(), box=$('#gameSearchResults');
+  if(q.length<2){box.innerHTML='';return;}
+  searchTimer=setTimeout(async()=>{
+    try{
+      const r=await api('/api/games/search?q='+encodeURIComponent(q));
+      box.innerHTML=r.results.length
+        ?'<div class="dim" style="margin:4px 0">'+esc(t('lib.results',{n:r.results.length}))+'</div>'
+          +r.results.map(x=>`<div><span class="chip" data-goto-sys="${esc(x.system)}" data-goto-name="${esc(x.name)}">${esc(x.system)} · ${esc(x.name)}</span></div>`).join('')
+        :'';
+      box.querySelectorAll('[data-goto-sys]').forEach(el=>el.onclick=()=>selectSystem(el.dataset.gotoSys,el.dataset.gotoName));
+    }catch(err){box.innerHTML='<span class="status-bad">'+esc(err.message)+'</span>';}
+  },300);
+});
+$('#cfgFilter').addEventListener('input',e=>{
+  const q=e.target.value.toLowerCase();
+  document.querySelectorAll('.cfgField').forEach(el=>{el.style.display=!q||el.dataset.search.includes(q)?'':'none';});
+  const raw=$('#cfgRaw');
+  if(raw.dataset.full)raw.textContent=!q?raw.dataset.full
+    :raw.dataset.full.split('\n').filter(l=>l.toLowerCase().includes(q)).join('\n');
+});
+$('#histFilter').addEventListener('input',e=>{
+  const q=e.target.value.toLowerCase();
+  document.querySelectorAll('#ledger tr').forEach((tr,i)=>{
+    if(i===0)return;
+    tr.style.display=!q||tr.textContent.toLowerCase().includes(q)?'':'none';
+  });
+});
+const filterOptions=(selId,q)=>{
+  document.querySelectorAll(selId+' option').forEach((o,i)=>{
+    if(i===0)return;
+    o.style.display=!q||o.textContent.toLowerCase().includes(q)?'':'none';
+  });
+};
+$('#upTargetFilter').addEventListener('input',e=>filterOptions('#upTarget',e.target.value.toLowerCase()));
+$('#smbScanFilter').addEventListener('input',e=>filterOptions('#smbScanSel',e.target.value.toLowerCase()));
+
+const savedPlatform=localStorage.getItem('bcPlatform');
+if(savedPlatform)$('#upPlatform').value=savedPlatform;
 
 applyLang();
 loadConn().catch(e=>toast(e.message,'err'));
