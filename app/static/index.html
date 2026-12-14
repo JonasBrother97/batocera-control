@@ -710,11 +710,13 @@ async function savePaths(){
     'pUpdates':'updates_root','pShareRoms':'share_roms','pEsFeatures':'es_features','pEsSystems':'es_systems'};
   const out={};
   Object.entries(map).forEach(([id,key])=>{const v=($(id)?.value||'').trim();if(v)out[key]=v;});
+  const btn=$('#pSave');if(btn)btn.disabled=true;
   try{
     const r=await api('/api/settings/paths',{method:'POST',body:JSON.stringify({paths:out})});
     $('#pStatus').textContent=t('cfg.pathsSaved');
     toast(t('cfg.pathsSaved'),'ok');
   }catch(e){toast(e.message,'err');}
+  finally{if(btn)btn.disabled=false;}
 }
 async function resetPaths(){
   if(!await confirmDlg(t('cfg.pathsReset'),t('cfg.pathsResetWarn')))return;
@@ -803,17 +805,21 @@ $('#btnResApply').onclick=async()=>{
   const body={videomode:$('#resMode').value,videooutput:$('#resOutput').value||undefined,
     es_resolution:$('#resEs').value||undefined,restart_es:$('#resRestart').checked};
   if(!await confirmDlg(t('res.apply'),t('res.confirm',{body:JSON.stringify(body)})))return;
+  const btn=$('#btnResApply');btn.disabled=true;
   try{const r=await api('/api/system/resolution',{method:'POST',body:JSON.stringify(body)});
     toast(r.message+' Diff: '+JSON.stringify(r.diff||[]),'ok');loadSystem();}
   catch(e){toast(e.message,'err');}
+  finally{btn.disabled=!connected;}
 };
 $('#btnAudioApply').onclick=async()=>{
   const vol=parseInt($('#audioVol').value,10);
   if(isNaN(vol)||vol<0||vol>100)return toast(t('audio.invalidVol'),'err');
+  const btn=$('#btnAudioApply');btn.disabled=true;
   try{
     const r=await api('/api/audio/volume',{method:'POST',body:JSON.stringify({volume:vol,device:$('#audioDev').value||undefined})});
     toast(t('audio.applied')+JSON.stringify(r.config?.diff||[])+' · '+(r.live_applied?t('audio.liveOk'):t('audio.liveFail')),'ok');
   }catch(e){toast(e.message,'err');}
+  finally{btn.disabled=!connected;}
 };
 const power=async(action,key)=>{if(!connected)return toast(t('conn.offline'),'err');if(!await confirmDlg(t(key),t(key)+'?'))return;
   try{const r=await api('/api/power',{method:'POST',body:JSON.stringify({action})});toast(r.message,'ok');}catch(e){toast(e.message,'err');}};
@@ -962,6 +968,7 @@ window.rollbackCfg=async path=>{
   catch(e){toast(e.message,'err');}
 };
 $('#btnCfgSave').onclick=async()=>{
+  if($('#btnCfgSave').disabled)return;
   const changes={};
   document.querySelectorAll('[data-cfg]').forEach(el=>{
     const k=el.dataset.cfg;
@@ -973,10 +980,12 @@ $('#btnCfgSave').onclick=async()=>{
   if(ak)changes[ak]=$('#anyVal').value.trim()===''?null:$('#anyVal').value.trim();
   if(!Object.keys(changes).length)return toast(t('cfg.nothing'),'info');
   if(!await confirmDlg(t('cfg.save'),JSON.stringify(changes)))return;
+  const btn=$('#btnCfgSave');btn.disabled=true;
   try{const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({changes,reason:'UI edit'})});
     $('#cfgDiff').innerHTML=r.changed?`<div class="msg ok">${esc(t('cfg.applied'))}${esc(r.backup)}<br>${(r.diff||[]).map(d=>`${esc(d.key)}: ${esc(d.from)} → ${esc(d.to)}`).join('<br>')}</div>`:`<div class="msg info">${esc(t('cfg.noEffective'))}</div>`;
     loadConfig();}
   catch(e){toast(e.message,'err');}
+  finally{btn.disabled=false;}
 };
 
 // library
@@ -1289,6 +1298,8 @@ async function psnDownloadAll(){
   }catch(e){toast(e.message,'err');refreshBatchBtn();}
 }
 $('#btnPsnSearch').onclick=async()=>{
+  const sBtn=$('#btnPsnSearch'); if(sBtn.disabled)return; sBtn.disabled=true;
+  try{
   const selOpt=$('#upTarget').selectedOptions[0];
   const fromTarget=selOpt&&selOpt.dataset.title?selOpt:null;
   if(fromTarget){
@@ -1310,6 +1321,7 @@ $('#btnPsnSearch').onclick=async()=>{
       psnDownload(tid,newest.version,box.querySelector(`[data-psn-ver="${newest.version}"]`));
     }
   }catch(e){box.innerHTML='';toast(e.message,'err');}
+  }finally{sBtn.disabled=false;}
 };
 
 // upload from computer
@@ -1438,50 +1450,68 @@ async function applySongsLocation(){
   }catch(e){toast(e.message,'err');}
   $('#presetActionStatus').textContent='';if(btn)btn.disabled=!connected;
 }
+let extrasBusy=false;
+function lockExtras(on,label){
+  extrasBusy=!!on;
+  document.querySelectorAll('#presetList button, #btnExtraVerify, #btnStoreRefresh, #btnStoreUpdate, #storeInstalled button, #storeAvailable button')
+    .forEach(b=>{
+      if(on){b.dataset.prevDisabled=b.disabled?'1':'0';b.disabled=true;}
+      else{b.disabled=b.dataset.prevDisabled==='1';delete b.dataset.prevDisabled;}
+    });
+  const st=$('#presetActionStatus');
+  if(st&&on)st.textContent=label||t('ex.working');
+}
 async function cloneInstall(){
+  if(extrasBusy)return;
   if(!await confirmDlg(t('ex.install'),'Clone Hero'))return;
-  $('#presetActionStatus').textContent=t('ex.working');
+  lockExtras(true);
   try{
     const url=($('#cloneUrl')?.value||'').trim()||undefined;
     const r=await api('/api/extras/clonehero/install',{method:'POST',body:JSON.stringify(url?{url}:{})});
-    toast(r.message,'ok');loadExtras();
+    toast(r.message,'ok');
   }catch(e){toast(e.message,'err');}
-  $('#presetActionStatus').textContent='';
+  finally{lockExtras(false);$('#presetActionStatus').textContent='';loadExtras();}
 }
 async function cloneUninstall(){
+  if(extrasBusy)return;
   const purge=$('#clonePurge')?.checked||false;
   if(!await confirmDlg(t('ex.uninstall'),purge?t('ex.purgeData'):'Clone Hero'))return;
-  $('#presetActionStatus').textContent=t('ex.working');
+  lockExtras(true);
   try{
     const r=await api('/api/extras/clonehero/uninstall',{method:'POST',body:JSON.stringify({purge_data:purge})});
-    toast('OK — '+r.removed.length+' path(s)','ok');loadExtras();
+    toast('OK — '+r.removed.length+' path(s)','ok');
   }catch(e){toast(e.message,'err');}
-  $('#presetActionStatus').textContent='';
+  finally{lockExtras(false);$('#presetActionStatus').textContent='';loadExtras();}
 }
 async function presetUpdate(slug){
+  if(extrasBusy)return;
   if(!await confirmDlg(t('ex.update'),slug))return;
-  $('#presetActionStatus').textContent=t('ex.working');
+  lockExtras(true);
   try{
     const r=await api('/api/extras/appimage/update-preset',{method:'POST',body:JSON.stringify({slug})});
-    toast(r.message,'ok');loadExtras();
+    toast(r.message,'ok');
   }catch(e){toast(e.message,'err');}
-  $('#presetActionStatus').textContent='';
+  finally{lockExtras(false);$('#presetActionStatus').textContent='';loadExtras();}
 }
 async function presetInstall(slug){
+  if(extrasBusy)return;
   if(!await confirmDlg(t('ex.install'),slug))return;
-  $('#presetActionStatus').textContent=t('ex.working');
+  lockExtras(true);
   try{
     const r=await api('/api/extras/appimage/install-preset',{method:'POST',body:JSON.stringify({slug})});
-    toast(r.message,'ok');loadExtras();
+    toast(r.message,'ok');
   }catch(e){toast(e.message,'err');}
-  $('#presetActionStatus').textContent='';
+  finally{lockExtras(false);$('#presetActionStatus').textContent='';loadExtras();}
 }
 async function appimageUninstall(name){
+  if(extrasBusy)return;
   if(!await confirmDlg(t('ex.uninstall'),name))return;
+  lockExtras(true);
   try{
     const r=await api('/api/extras/appimage/uninstall',{method:'POST',body:JSON.stringify({name})});
-    toast('OK — '+r.removed.length+' path(s)','ok');loadExtras();
+    toast('OK — '+r.removed.length+' path(s)','ok');
   }catch(e){toast(e.message,'err');}
+  finally{lockExtras(false);loadExtras();}
 }
 $('#btnExtraVerify').onclick=async()=>{
   const box=$('#exVerifyResults');box.innerHTML='<span class="dim">'+esc(t('ex.working'))+'</span>';
@@ -1506,15 +1536,18 @@ async function loadStore(q=''){
     $('#storeInstalled').innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';$('#storeAvailable').innerHTML='';
   }
 }
+let storeBusy=false;
 async function storeAction(action,pkg){
+  if(storeBusy)return;
   if(!connected)return toast(t('conn.offline'),'err');
   const title=action==='install'?t('ex.install'):action==='remove'?t('ex.remove'):action==='update'?t('ex.updateAll'):t('ex.refresh');
   if(action!=='refresh'&&!await confirmDlg(title,pkg||''))return;
-  toast(t('ex.working'),'info');
+  storeBusy=true;lockExtras(true);
   try{
     const r=await api('/api/extras/store/action',{method:'POST',body:JSON.stringify({action,package:pkg||null})});
-    toast(r.message,'ok');loadStore();
+    toast(r.message,'ok');
   }catch(e){toast(e.message,'err');}
+  finally{storeBusy=false;lockExtras(false);loadStore();}
 }
 $('#btnStoreRefresh').onclick=()=>storeAction('refresh');
 $('#btnStoreUpdate').onclick=()=>storeAction('update');
