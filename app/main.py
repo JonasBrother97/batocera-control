@@ -2400,13 +2400,52 @@ def _write_lichii_system_entry() -> None:
     roms = paths.get("roms")
     launcher = system + "/lichii/launch/lichii-run.sh"
     appimage = system + "/lichii/appimages/lichii-linux-x86_64-pgo.AppImage"
+    stop_script = system + "/lichii/stop-lichii.sh"
+    hotkey_script = system + "/lichii/hotkey-context.py"
+    stop_body = (
+        "#!/bin/sh\n"
+        f"pkill -f {_shell_quote(appimage)} 2>/dev/null || true\n"
+        "sleep 1\n"
+        f"pkill -9 -f {_shell_quote(appimage)} 2>/dev/null || true\n"
+        "exit 0\n"
+    )
+    _write_remote_text(stop_script, stop_body, os.path.join(tempfile.gettempdir(), "stop-lichii.sh.new"))
+    hotkey_body = (
+        "#!/usr/bin/env python3\n"
+        "import asyncio\n"
+        "import sys\n"
+        "from batocera_common.dbus import Bus\n"
+        "from hotkeygen.dbus.client import HotkeygenClient\n"
+        "\n"
+        "async def main():\n"
+        "    async with Bus() as bus:\n"
+        "        client = HotkeygenClient(bus)\n"
+        "        if len(sys.argv) > 1 and sys.argv[1] == 'set':\n"
+        "            await client.set_context(\n"
+        f"                {{'name': 'lichii', 'keys': {{'exit': {stop_script!r}}}}},\n"
+        "                False,\n"
+        "            )\n"
+        "        else:\n"
+        "            await client.set_default_context()\n"
+        "\n"
+        "asyncio.run(main())\n"
+    )
+    _write_remote_text(
+        hotkey_script, hotkey_body, os.path.join(tempfile.gettempdir(), "hotkey-context.py.new")
+    )
+    ssh(
+        f"chmod 755 {_shell_quote(stop_script)} {_shell_quote(hotkey_script)} && echo OK",
+        timeout=20,
+    )
     script = (
         "#!/bin/bash\n"
         'ROM="$1"\n'
         "cd /userdata/system\n"
         "unclutter-remote -s\n"
+        f"/usr/bin/python3 {_shell_quote(hotkey_script)} set >/dev/null 2>&1\n"
         f"'{appimage}' --fullscreen \"$ROM\"\n"
         "unclutter-remote -h\n"
+        f"/usr/bin/python3 {_shell_quote(hotkey_script)} reset >/dev/null 2>&1\n"
     )
     tmp = os.path.join(tempfile.gettempdir(), "lichii-run.sh.new")
     _write_remote_text(launcher, script, tmp)
