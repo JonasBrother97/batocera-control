@@ -332,6 +332,19 @@ def _parse_wlr_randr(text: str) -> list[dict]:
         if m and not line.startswith(" "):
             current = {"output": m.group(1), "modes": []}
             outputs.append(current)
+    for o in outputs:
+        seen: dict[tuple, dict] = {}
+        deduped = []
+        for m in o["modes"]:
+            key = (m["mode"], round(m["hz"] or 0, 2))
+            if key in seen:
+                prev = seen[key]
+                prev["preferred"] = prev["preferred"] or m["preferred"]
+                prev["current"] = prev["current"] or m["current"]
+                continue
+            seen[key] = m
+            deduped.append(m)
+        o["modes"] = deduped
     return outputs
 
 

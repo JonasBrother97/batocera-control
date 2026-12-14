@@ -670,7 +670,7 @@ async function loadSystem(){
     const fillModes=()=>{
       const o=r.outputs.find(x=>x.output===selO.value)||r.outputs[0];
       if(!o)return;
-      selM.innerHTML=o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+m.hz+'Hz':''}${m.preferred?' (preferred)':''}${m.current?' (current)':''}${confBase&&m.mode===confBase?' '+esc(t('res.inConf')):''}</option>`).join('');
+      selM.innerHTML=o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+m.hz.toFixed(2)+'Hz':''}${m.preferred?' (preferred)':''}${m.current?' (current)':''}${confBase&&m.mode===confBase?' '+esc(t('res.inConf')):''}</option>`).join('');
       // Preselect the mode stored in batocera.conf (prefer the wlr current entry on ties).
       if(confBase){
         const exact=o.modes.find(m=>m.mode===confBase&&m.current)||o.modes.find(m=>m.mode===confBase);
@@ -685,7 +685,7 @@ async function loadSystem(){
       let selIdx=confBase&&!isNaN(confHz)?o.modes.findIndex(m=>m.mode===confBase&&Math.abs((m.hz||0)-confHz)<0.6):-1;
       if(selIdx<0)selIdx=o.modes.findIndex(m=>m.mode===selM.value&&m.current);
       if(selIdx<0)selIdx=o.modes.findIndex(m=>m.mode===selM.value);
-      mg.innerHTML=o.modes.map((m,i)=>`<button type="button" class="modechip${i===selIdx?' on':''}${m.current?' cur':''}" data-mode="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+Math.round(m.hz):''}${i===selIdx?' •conf':''}</button>`).join('');
+      mg.innerHTML=o.modes.map((m,i)=>`<button type="button" class="modechip${i===selIdx?' on':''}${m.current?' cur':''}" data-mode="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+m.hz.toFixed(2):''}${i===selIdx?' •conf':''}</button>`).join('');
       mg.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{selM.value=b.dataset.mode;mg.querySelectorAll('.modechip').forEach(x=>x.classList.toggle('on',x===b));});
       selM.onchange=()=>{
         const first=[...mg.querySelectorAll('.modechip')].find(x=>x.dataset.mode===selM.value);
