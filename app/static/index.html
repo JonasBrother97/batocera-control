@@ -685,9 +685,16 @@ async function loadSystem(){
         +o.modes.map(m=>`<option value="${esc(m.mode)}">${esc(m.mode)}${esc(t('res.forEs'))}</option>`).join('');
       if(confEs)$('#resEs').value=confEs;
       const mg=$('#resModes');
-      mg.innerHTML=o.modes.map(m=>`<button type="button" class="modechip${m.mode===selM.value?' on':''}${m.current?' cur':''}" data-mode="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+Math.round(m.hz):''}${confBase&&m.mode===confBase?' •conf':''}</button>`).join('');
+      const confHz=confVideo&&confVideo.includes('.')?parseFloat(confVideo.split('.').pop())/1000:NaN;
+      let selIdx=confBase&&!isNaN(confHz)?o.modes.findIndex(m=>m.mode===confBase&&Math.abs((m.hz||0)-confHz)<0.6):-1;
+      if(selIdx<0)selIdx=o.modes.findIndex(m=>m.mode===selM.value&&m.current);
+      if(selIdx<0)selIdx=o.modes.findIndex(m=>m.mode===selM.value);
+      mg.innerHTML=o.modes.map((m,i)=>`<button type="button" class="modechip${i===selIdx?' on':''}${m.current?' cur':''}" data-mode="${esc(m.mode)}">${esc(m.mode)}${m.hz?' @'+Math.round(m.hz):''}${i===selIdx?' •conf':''}</button>`).join('');
       mg.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{selM.value=b.dataset.mode;mg.querySelectorAll('.modechip').forEach(x=>x.classList.toggle('on',x===b));});
-      selM.onchange=()=>{mg.querySelectorAll('.modechip').forEach(x=>x.classList.toggle('on',x.dataset.mode===selM.value));};
+      selM.onchange=()=>{
+        const first=[...mg.querySelectorAll('.modechip')].find(x=>x.dataset.mode===selM.value);
+        mg.querySelectorAll('.modechip').forEach(x=>x.classList.toggle('on',x===first));
+      };
     };
     selO.onchange=fillModes; fillModes();
     $('#resEsMode').onchange=e=>{if(e.target.value!=='custom')$('#resEs').value=e.target.value;};
