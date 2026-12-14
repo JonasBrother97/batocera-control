@@ -3,7 +3,7 @@ ARG APP_VERSION=0.1.0
 LABEL org.opencontainers.image.title="batocera-control" \
       org.opencontainers.image.description="Control a Batocera box from the browser" \
       org.opencontainers.image.source="https://github.com/JonasBrother97/batocera-control"
-RUN apk add --no-cache openssh openssh-keygen ca-certificates
+RUN apk upgrade --no-cache && apk add --no-cache openssh openssh-keygen ca-certificates
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
