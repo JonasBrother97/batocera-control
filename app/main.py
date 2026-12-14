@@ -719,6 +719,71 @@ def resolutions():
     }
 
 
+# --------------------------------------------------------------- Batocera update settings
+def _box_version() -> str:
+    rc, out, _ = ssh("cat /usr/share/batocera/batocera.version 2>/dev/null", timeout=15)
+    return out.strip().splitlines()[0].strip() if rc == 0 and out.strip() else ""
+
+
+class UpdateSettingsIn(BaseModel):
+    enabled: bool
+    channel: str
+
+
+class UpdateCheckIn(BaseModel):
+    channel: str | None = None
+
+
+@app.get("/api/update/settings")
+def update_settings_get():
+    cf = fetch_conf()
+    channel = cf.get("updates.type") or "stable"
+    if channel not in ("stable", "butterfly"):
+        channel = "stable"
+    enabled = (cf.get("updates.enabled") or "0").strip() in ("1", "true", "yes", "on")
+    return {
+        "enabled": enabled,
+        "channel": channel,
+        "current": _box_version(),
+        "channels": [
+            {"value": "stable", "label": "Stable (releases)"},
+            {"value": "butterfly", "label": "Butterfly (development builds)"},
+        ],
+    }
+
+
+@app.post("/api/update/settings")
+def update_settings_set(body: UpdateSettingsIn):
+    if body.channel not in ("stable", "butterfly"):
+        raise HTTPException(400, "channel must be stable or butterfly")
+    changes = {
+        "updates.enabled": "1" if body.enabled else "0",
+        "updates.type": body.channel,
+    }
+    result = apply_config(ConfigApplyIn(changes=changes, reason="Batocera update settings"))
+    message = "Batocera update settings saved" if result.get("changed") else "no changes"
+    return {**result, "message": message, "enabled": body.enabled, "channel": body.channel}
+
+
+@app.post("/api/update/check")
+def update_check(body: UpdateCheckIn):
+    cf = fetch_conf()
+    channel = body.channel or cf.get("updates.type") or "stable"
+    if channel not in ("stable", "butterfly"):
+        raise HTTPException(400, "channel must be stable or butterfly")
+    rc, out, err = ssh(f"batocera-upgrade --check-upgrade {channel} 2>&1", timeout=60)
+    raw = (out or err).strip()
+    if rc != 0:
+        raise HTTPException(502, f"update check failed: {raw[-300:] or 'no output'}")
+    lines = [line.strip() for line in raw.splitlines() if line.strip()]
+    latest = lines[-1] if lines else ""
+    if not latest:
+        raise HTTPException(502, "update check returned no version")
+    current = _box_version()
+    _event("update-check", f"{channel}: latest {latest} (current {current or 'unknown'})")
+    return {"ok": True, "channel": channel, "latest": latest, "current": current}
+
+
 # --------------------------------------------------------------- gamelists + scraper
 def _reload_gamelists() -> str:
     rc, out, err = ssh(
