@@ -721,22 +721,35 @@ def ps3_installed():
     if rc != 0:
         return {"titles": [], "note": "dev_hdd0/game does not exist yet (no package installed via RPCS3)"}
     titles = []
+    disp: dict[str, str] = {}
+    rcg, gy, _ = ssh("cat /userdata/system/configs/rpcs3/games.yml 2>/dev/null",
+                     timeout=30)
+    if rcg == 0:
+        for line in gy.splitlines():
+            m = re.match(r'\s*([A-Z]{4}\d{5}):\s*"?(.+?)"?\s*$', line)
+            if m:
+                parts = m.group(2).rstrip("/").split("/")
+                folder = parts[-2] if len(parts) >= 2 and parts[-1].lower().endswith(".iso") else parts[-1]
+                disp[m.group(1)] = extras_mod.pretty_rom_name(folder)
     for tid in [ln.strip() for ln in out.splitlines() if ln.strip()][:50]:
         if not re.fullmatch(r"[A-Z]{4}\d{5}", tid) or tid == "TEST12345":
             continue  # skip RPCS3 placeholder dirs (TEST12345, locks)
-        info: dict = {"dir": tid}
-        sfo = _b64_cat(f"{base}/{tid}/USRDIR/PARAM.SFO")
-        if sfo:
+        info: dict = {"dir": tid, "TITLE_ID": tid, "TITLE": disp.get(tid, "")}
+        for cand in (f"{base}/{tid}/USRDIR/PARAM.SFO",
+                     f"{base}/{tid}/PS3_GAME/USRDIR/PARAM.SFO",
+                     f"{base}/{tid}/PARAM.SFO"):
+            sfo = _b64_cat(cand)
+            if not sfo:
+                continue
             try:
                 parsed = parsers.parse_sfo(sfo)
-                info["TITLE_ID"] = parsed.get("TITLE_ID", tid)
-                info["TITLE"] = parsed.get("TITLE", "")
-                info["APP_VER"] = parsed.get("APP_VER", "")
-                info["VERSION"] = parsed.get("VERSION", "")
             except Exception:
-                info["TITLE_ID"] = tid
-        else:
-            info["TITLE_ID"] = tid
+                continue
+            if parsed.get("TITLE"):
+                info["TITLE"] = parsed["TITLE"]
+            info["APP_VER"] = parsed.get("APP_VER", "")
+            info["VERSION"] = parsed.get("VERSION", "")
+            break
         titles.append(info)
     return {"titles": titles}
 
@@ -1173,7 +1186,14 @@ def install_targets(platform: str):
                     targets.append({
                         "title_id": serials.get(extras_mod.core_game_name(name), ""),
                         "name": name, "source": "rom"})
-        return {"platform": platform, "targets": targets}
+        deduped, seen_keys = [], set()
+        for t in targets:
+            k = t["title_id"] or ("name:" + t["name"])
+            if k in seen_keys:
+                continue
+            seen_keys.add(k)
+            deduped.append(t)
+        return {"platform": platform, "targets": deduped}
     if platform in SWITCH_TARGETS:
         rc, out, _ = ssh("ls -1 /userdata/roms/switch 2>/dev/null")
         targets = []

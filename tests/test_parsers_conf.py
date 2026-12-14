@@ -242,6 +242,16 @@ class TestExtras(unittest.TestCase):
         missing = extras.parse_github_latest(data, "nope.AppImage")
         self.assertIsNone(missing["asset"])
 
+    def test_pretty_rom_name(self):
+        import extras
+        self.assertEqual(extras.pretty_rom_name("Uncharted - Drake's Fortune (USA) (En,Fr,De,Es,It)"),
+                         "Uncharted - Drake's Fortune (USA)")
+        self.assertEqual(extras.pretty_rom_name("God of War III (USA) (v02.00)"), "God of War III (USA)")
+        self.assertEqual(extras.pretty_rom_name("Last of Us, The (USA) (En,Fr,Es,Pt).iso"),
+                         "Last of Us, The (USA)")
+        self.assertEqual(extras.pretty_rom_name("Uncharted - Drakes Fortune (USA) (EnFrDeEsItNlPtSvNoDaFi)"),
+                         "Uncharted - Drakes Fortune (USA)")
+
     def test_parse_games_yml(self):
         import extras
         text = (

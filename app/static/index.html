@@ -330,16 +330,15 @@
             <option value="psp">PSP — PPSSPP (DLC folders)</option>
           </select></div>
         <div><label data-i18n="upd.titleId">Title ID (auto-detected; confirm if needed)</label><input id="upTitle" placeholder="BLES80636 or 0100152000022000"></div>
-        <div><label data-i18n="upd.game">Game (optional, for history)</label><input id="upGame" placeholder="game name"></div>
       </div>
 
+      <div class="row">
+        <div><label data-i18n="upd.targetGame">Target game</label><input id="upTargetFilter" style="margin-bottom:6px" data-i18n-ph="upd.targetFilter" placeholder="Filter target games…"><select id="upTarget"><option value="">—</option></select></div>
+      </div>
       <div class="srcpick">
         <label><input type="radio" name="upSource" value="upload" checked> <span data-i18n="upd.srcUpload">Upload from this computer</span></label>
         <label><input type="radio" name="upSource" value="smb"> <span data-i18n="upd.srcSmb">SMB share</span></label>
         <label><input type="radio" name="upSource" value="psn"> <span data-i18n="upd.srcPsn">PSN update server (Rusty-PSN style)</span></label>
-      </div>
-      <div class="row">
-        <div><label data-i18n="upd.targetGame">Target game</label><input id="upTargetFilter" style="margin-bottom:6px" data-i18n-ph="upd.targetFilter" placeholder="Filter target games…"><select id="upTarget"><option value="">—</option></select></div>
       </div>
 
       <div id="srcUpload">
@@ -513,7 +512,7 @@ en:{
   "lib.titleId":"Title ID","lib.titleCol":"Title",
   "upd.title":"Install update / DLC (your file)",
   "upd.help":"Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.",
-  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Target game","upd.targetFilter":"Filter target games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console (SMB)","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
+  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console (SMB)","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
   "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games (Sony)","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
   "upd.install":"Install on the box","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
@@ -561,7 +560,7 @@ pt:{
   "lib.titleId":"Title ID","lib.titleCol":"Título",
   "upd.title":"Instalar update / DLC (arquivo seu)",
   "upd.help":"Nada é baixado de terceiros: você fornece o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch); a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.",
-  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo de destino","upd.targetFilter":"Filtrar jogos de destino…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
+  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
   "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.srcPsn":"Servidor de updates PSN (estilo Rusty-PSN)","upd.stepGame":"Jogo","upd.stepFile":"Arquivo","upd.stepInstall":"Instalar","upd.selGame":"Jogo selecionado","psn.downloadAll":"Baixar updates de todos os jogos de PS3 (Sony)","psn.downloadAllNote":"Para cada jogo de PS3 com Title ID conhecido: baixa todos os title updates dos servidores da Sony (SHA-1 conferido) pra roms/ps3_update/update/ no SMB. Nada é instalado na caixa.","psn.allDone":"{games} jogo(s) processado(s) · {files} arquivo(s) baixado(s) · {fail} com falha","psn.note":"Baixa PKGs de update gratuitos direto dos servidores oficiais da Sony pelo Title ID (como Rusty-PSN/PySN), salva uma cópia em roms/ps3_update/update/ no SMB e instala via RPCS3. DLC não vem por aqui (só pela PSN Store).","psn.search":"Buscar updates","psn.download":"Baixar","psn.version":"Versão","psn.size":"Tamanho","psn.fw":"FW mín.","psn.none":"Nenhum update encontrado nos servidores da Sony pra esse title ID (região errada ou jogo nunca atualizado).","psn.orderNote":"Updates de PS3 são incrementais: instale as versões em ordem crescente.","upd.drop":"Arraste o arquivo aqui ou",
   "upd.install":"Instalar na caixa","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
@@ -944,7 +943,7 @@ $('#upPlatform').onchange=e=>{
   const ACCEPT={rpcs3:'.pkg,.rap','switch-eden':'.nsp,.xci',ps4:'.zip',xbox360:'.zip,.7z',wiiu:'.zip',psvita:'.zip,.vpk','3ds':'.cia',psp:'.zip'};
   $('#upFile').accept=ACCEPT[v]||'';
   // Reset everything tied to the previous platform/file.
-  $('#upTitle').value='';$('#upGame').value='';$('#upTarget').value='';
+  $('#upTitle').value='';$('#upTarget').value='';
   $('#upFile').value='';
   currentUpload=null;$('#upAnalysis').innerHTML='';$('#upStatus').textContent='';
   $('#btnInstall').disabled=true;
@@ -977,7 +976,6 @@ async function loadTargets(){
 $('#upTarget').onchange=e=>{
   const o=e.target.selectedOptions[0];
   if(!o)return;
-  if(o.dataset.name)$('#upGame').value=o.dataset.name;
   if(o.dataset.title)$('#upTitle').value=o.dataset.title;
   if(o.dataset.title&&$('#upPlatform').value==='rpcs3')$('#psnTitle').value=o.dataset.title;
   updSelGame=o.dataset.name?{name:o.dataset.name,title:o.dataset.title||''}:null;
@@ -1155,7 +1153,6 @@ $('#btnPsnSearch').onclick=async()=>{
   if(fromTarget){
     $('#psnTitle').value=fromTarget.dataset.title;
     $('#upTitle').value=fromTarget.dataset.title;
-    if(fromTarget.dataset.name)$('#upGame').value=fromTarget.dataset.name;
   }
   const tid=$('#psnTitle').value.trim().toUpperCase();
   const box=$('#psnResults');
@@ -1199,7 +1196,7 @@ function doUpload(file){
 $('#btnInstall').onclick=async()=>{
   if(!currentUpload)return;
   const body={upload_id:currentUpload.upload_id,platform:$('#upPlatform').value,
-    title_id:$('#upTitle').value.trim()||undefined,game:$('#upGame').value.trim()||undefined};
+    title_id:$('#upTitle').value.trim()||undefined,game:(updSelGame&&updSelGame.name)||undefined};
   if(!await confirmDlg(t('upd.install'),t('upd.confirm',{file:currentUpload.filename,platform:body.platform})))return;
   const btn=$('#btnInstall');btn.disabled=true;$('#upStatus').textContent=t('upd.installing');
   updPhase='installing';updMsg=t('upd.installing');refreshUpdStatus();

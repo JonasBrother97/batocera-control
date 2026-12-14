@@ -149,6 +149,15 @@ def fetch_github_latest(repo: str, asset_name: str | None = None,
     return parsed
 
 
+def pretty_rom_name(folder: str) -> str:
+    """Display name from a rom folder: drop .iso, language lists and version tags."""
+    s = re.sub(r"\.iso$", "", (folder or "").strip(), flags=re.IGNORECASE)
+    s = re.sub(r"\s*\((?:[A-Z][a-z](?:,[A-Z][a-z])*)\)", "", s)
+    s = re.sub(r"\s*\((?:[A-Z][a-z]){2,}\)", "", s)
+    s = re.sub(r"\s*\(v[\d.]+\)", "", s, flags=re.IGNORECASE)
+    return " ".join(s.split())
+
+
 def core_game_name(name: str) -> str:
     s = re.sub(r"\.iso$", "", (name or "").strip(), flags=re.IGNORECASE)
     s = re.sub(r"\([^)]*\)", " ", s)
