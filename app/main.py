@@ -831,20 +831,7 @@ SCRAPER_REGIONS = ["", "eu", "us", "jp", "wor"]
 SCRAPER_IMAGE_SOURCES = ["", "ss", "sstitle", "mixrbv1", "mixrbv2", "box-2D", "box-3D", "fanart"]
 SCRAPER_BOX_SOURCES = ["", "box-2D", "box-3D"]
 SCRAPER_LOGO_SOURCES = ["", "wheel-hd", "wheel", "marquee"]
-SCRAPER_BOOLS = {
-    "names": "ScrapeNames",
-    "descriptions": "ScrapeDescription",
-    "overwrite_media": "ScrapeOverWrite",
-    "videos": "ScrapeVideos",
-    "ratings": "ScrapeRatings",
-    "fanart": "ScrapeFanart",
-    "manual": "ScrapeManual",
-    "pad_to_key": "ScrapePadToKey",
-    "short_name": "ScrapeShortTitle",
-    "bezel": "ScrapeBezel",
-    "box_back": "ScrapeBoxBack",
-    "map": "ScrapeMap",
-}
+SCRAPER_BOOLS = parsers.SCRAPER_BOOLS
 SCRAPER_STRINGS = {
     "source": ("Scraper", "ScreenScraper"),
     "region": ("ScraperRegion", ""),
@@ -904,8 +891,8 @@ def _scraper_config_payload(root: ET.Element) -> dict:
             out[field] = int(_xml_get(root, key, str(default)))
         except ValueError:
             out[field] = default
-    for field, key in SCRAPER_BOOLS.items():
-        out[field] = _xml_get(root, key, "false").lower() == "true"
+    for field, (key, default) in SCRAPER_BOOLS.items():
+        out[field] = _xml_get(root, key, "true" if default else "false").lower() == "true"
     for field, key in SCRAPER_SECRETS.items():
         out[f"{field}_set"] = bool(_xml_get(root, key, ""))
     out["sources"] = SCRAPER_SOURCES
@@ -1007,7 +994,7 @@ def scraper_config_set(body: ScraperConfigIn):
         if field in data and data[field] is not None:
             _xml_setting(root, key, str(int(data[field])), "int")
             changed.append(field)
-    for field, key in SCRAPER_BOOLS.items():
+    for field, (key, _default) in SCRAPER_BOOLS.items():
         if field in data and data[field] is not None:
             _xml_setting(root, key, "true" if data[field] else "false", "bool")
             changed.append(field)

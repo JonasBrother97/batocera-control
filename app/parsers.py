@@ -23,6 +23,23 @@ from pathlib import Path
 TITLE_ID_RE = re.compile(r"(?<![A-Z0-9])[A-Z]{4}\d{5}(?!\d)")
 NSP_TITLE_RE = re.compile(r"\b(0[0-9A-Fa-f]{15})\b")
 
+# Batocera emulationstation Settings.cpp defaults (v44). Missing keys in
+# es_settings.cfg must fall back to these values, not blindly to false.
+SCRAPER_BOOLS = {
+    "names": ("ScrapeNames", True),
+    "descriptions": ("ScrapeDescription", True),
+    "overwrite_media": ("ScrapeOverWrite", True),
+    "videos": ("ScrapeVideos", False),
+    "ratings": ("ScrapeRatings", True),
+    "fanart": ("ScrapeFanart", False),
+    "manual": ("ScrapeManual", False),
+    "pad_to_key": ("ScrapePadToKey", True),
+    "short_name": ("ScrapeShortTitle", False),
+    "bezel": ("ScrapeBezel", False),
+    "box_back": ("ScrapeBoxBack", False),
+    "map": ("ScrapeMap", False),
+}
+
 
 # ---------------------------------------------------------------- PS3 PKG
 def pkg_title_id(data_head: bytes, filename: str = "") -> str | None:

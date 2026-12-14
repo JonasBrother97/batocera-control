@@ -92,6 +92,20 @@ class TestParsers(unittest.TestCase):
             "0100152000022000",
         )
 
+    def test_scraper_bool_defaults_match_batocera(self):
+        # Batocera 44 emulationstation Settings.cpp defaults for absent keys.
+        defaults = {field: default for field, (_key, default) in parsers.SCRAPER_BOOLS.items()}
+        self.assertTrue(defaults["names"])
+        self.assertTrue(defaults["descriptions"])
+        self.assertTrue(defaults["ratings"])
+        self.assertTrue(defaults["overwrite_media"])
+        self.assertTrue(defaults["pad_to_key"])
+        self.assertFalse(defaults["videos"])
+        self.assertFalse(defaults["short_name"])
+        self.assertFalse(defaults["fanart"])
+        self.assertEqual(parsers.SCRAPER_BOOLS["names"][0], "ScrapeNames")
+        self.assertEqual(parsers.SCRAPER_BOOLS["ratings"][0], "ScrapeRatings")
+
     def test_sfo(self):
         blob = make_sfo({"TITLE_ID": "BLES80636", "TITLE": "Test Game", "APP_VER": "1.05"})
         got = parsers.parse_sfo(blob)
