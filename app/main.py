@@ -870,6 +870,68 @@ def smb_fetch(body: SmbFetchIn):
 
 
 # --------------------------------------------------------------- PSN updates (Rusty-PSN style)
+def _psn_download_all_worker(job_id: str, targets: list[dict]) -> None:
+    job = _jobs[job_id]
+    stage_dir = STAGING_DIR / f"psnall-{job_id}"
+    for t in targets:
+        tid = t["title_id"]
+        job["current"] = f"{t['name']} ({tid})"
+        downloaded = 0
+        failed = False
+        detail = ""
+        try:
+            meta = psn_updates.fetch_updates(tid)
+            for u in meta["updates"]:
+                basename = Path(u["url"].split("?")[0]).name
+                dest = stage_dir / basename
+                dl = psn_updates.download(u["url"], dest, u.get("sha1"))
+                if dl["sha1_ok"] is False:
+                    failed = True
+                    detail = f"SHA-1 mismatch {basename}"
+                    dest.unlink(missing_ok=True)
+                    continue
+                try:
+                    smb_mod.put(effective_smb(), dest,
+                                f"roms/ps3_update/update/{basename}")
+                except Exception as e:
+                    failed = True
+                    detail = f"SMB save failed for {basename}: {e}"[:220]
+                dest.unlink(missing_ok=True)
+                downloaded += 1
+            status = ("failed" if failed and downloaded == 0
+                      else "downloaded" if downloaded else "no-updates")
+            job["results"].append({"game": t["name"], "title_id": tid, "status": status,
+                                   "downloaded": downloaded,
+                                   "versions": len(meta["updates"]), "detail": detail})
+        except Exception as e:
+            job["results"].append({"game": t["name"], "title_id": tid,
+                                   "status": "failed", "error": str(e)[:220]})
+        job["done"] += 1
+    job["state"] = "done"
+    job["current"] = ""
+    store.add_event("psn-download-all", f"{job['done']} PS3 game(s) processed")
+
+
+@app.post("/api/ps3/updates/download-all")
+def ps3_updates_download_all():
+    targets = install_targets("rpcs3")["targets"]
+    seen: set[str] = set()
+    uniq = []
+    for t in targets:
+        tid = (t.get("title_id") or "").strip()
+        if tid and tid not in seen:
+            seen.add(tid)
+            uniq.append({"title_id": tid, "name": t["name"]})
+    if not uniq:
+        raise HTTPException(400, "no PS3 games with a known title ID found")
+    job_id = uuid.uuid4().hex[:12]
+    _jobs[job_id] = {"id": job_id, "platform": "rpcs3-psn", "state": "running",
+                     "total": len(uniq), "done": 0, "current": "", "results": []}
+    threading.Thread(target=_psn_download_all_worker, args=(job_id, uniq),
+                     daemon=True).start()
+    return _jobs[job_id]
+
+
 @app.get("/api/ps3/updates")
 def ps3_updates(title_id: str):
     try:
