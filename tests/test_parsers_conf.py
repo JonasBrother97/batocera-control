@@ -242,6 +242,20 @@ class TestExtras(unittest.TestCase):
         missing = extras.parse_github_latest(data, "nope.AppImage")
         self.assertIsNone(missing["asset"])
 
+    def test_parse_games_yml(self):
+        import extras
+        text = (
+            "BCUS98103: /userdata/roms/ps3/Uncharted - Drakes Fortune (USA) (EnFrDeEsItNlPtSvNoDaFi)/Uncharted - Drake's Fortune (USA) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi).iso\n"
+            'BLUS30682: "/userdata/roms/ps3/Grand Theft Auto IV & Episodes from Liberty City (USA, Asia) (En,Fr,De,Es,It).iso"\n'
+            "BCES00065: /userdata/roms/ps3/Uncharted - Drakes Fortune (Europe) (EnFrDeEsIt)/x.iso\n"
+        )
+        got = extras.parse_games_yml(text)
+        # Uncharted core is ambiguous (US+EU serials) -> dropped, GTA IV kept.
+        self.assertNotIn("uncharted drakes fortune", got)
+        self.assertEqual(got["grand theft auto iv episodes from liberty city"], "BLUS30682")
+        self.assertEqual(extras.core_game_name("Uncharted - Drake's Fortune (USA) (En,Fr,De)"),
+                         "uncharted drakes fortune")
+
     def test_valid_songs_path(self):
         import extras
         self.assertTrue(extras.valid_songs_path("/userdata/roms/ports/CloneHero/Songs"))

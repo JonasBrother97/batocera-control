@@ -969,7 +969,25 @@ $('#btnSmbFetch').onclick=async()=>{
 function halfSmbInput(){return $('#smbPathInput').value.trim();}
 
 // PSN (Rusty-PSN style) title-update search/download
+async function psnDownload(tid,version,btn){
+  if(btn)btn.disabled=true;
+  $('#upStatus').textContent=t('smb.fetching');
+  try{
+    const res=await api('/api/ps3/updates/download',{method:'POST',body:JSON.stringify({title_id:tid,version})});
+    showAnalysis(res);
+    toast('SHA-1 '+(res.sha1_ok?'OK':'?')+(res.smb_saved?' · SMB: '+res.smb_saved:(res.smb_error?' · SMB: '+res.smb_error.slice(0,80):'')),'ok');
+  }catch(e){toast(e.message,'err');}
+  if(btn)btn.disabled=false;
+  $('#upStatus').textContent='';
+}
 $('#btnPsnSearch').onclick=async()=>{
+  const selOpt=$('#upTarget').selectedOptions[0];
+  const fromTarget=selOpt&&selOpt.dataset.title?selOpt:null;
+  if(fromTarget){
+    $('#psnTitle').value=fromTarget.dataset.title;
+    $('#upTitle').value=fromTarget.dataset.title;
+    if(fromTarget.dataset.name)$('#upGame').value=fromTarget.dataset.name;
+  }
   const tid=$('#psnTitle').value.trim().toUpperCase();
   const box=$('#psnResults');
   box.innerHTML='<div class="dim" style="margin-top:8px">'+esc(t('common.loading'))+'</div>';
@@ -980,15 +998,11 @@ $('#btnPsnSearch').onclick=async()=>{
       +'<table><tr><th>'+esc(t('psn.version'))+'</th><th>'+esc(t('psn.size'))+'</th><th>'+esc(t('psn.fw'))+'</th><th></th></tr>'
       +r.updates.map(u=>`<tr><td>${esc(u.version)}</td><td>${fmtSize(u.size)}</td><td>${esc(u.ps3_system_ver||'')}</td><td><button class="btn secondary" style="margin:0;padding:4px 10px" data-psn-ver="${esc(u.version)}" data-psn-tid="${esc(tid)}">${esc(t('psn.download'))}</button></td></tr>`).join('')
       +'</table><p class="dim">'+esc(t('psn.orderNote'))+'</p>';
-    box.querySelectorAll('[data-psn-ver]').forEach(b=>b.onclick=async()=>{
-      b.disabled=true;$('#upStatus').textContent=t('smb.fetching');
-      try{
-        const res=await api('/api/ps3/updates/download',{method:'POST',body:JSON.stringify({title_id:b.dataset.psnTid,version:b.dataset.psnVer})});
-        showAnalysis(res);
-        toast('SHA-1 '+(res.sha1_ok?'OK':'?')+(res.smb_saved?' · SMB: '+res.smb_saved:(res.smb_error?' · SMB: '+res.smb_error.slice(0,80):'')),'ok');
-      }catch(e){toast(e.message,'err');}
-      b.disabled=false;$('#upStatus').textContent='';
-    });
+    box.querySelectorAll('[data-psn-ver]').forEach(b=>b.onclick=()=>psnDownload(b.dataset.psnTid,b.dataset.psnVer,b));
+    if(fromTarget&&r.updates.length){
+      const newest=r.updates[r.updates.length-1];
+      psnDownload(tid,newest.version,box.querySelector(`[data-psn-ver="${newest.version}"]`));
+    }
   }catch(e){box.innerHTML='';toast(e.message,'err');}
 };
 

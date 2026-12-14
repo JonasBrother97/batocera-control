@@ -921,13 +921,18 @@ def install_targets(platform: str):
                             "name": t.get("TITLE") or t.get("dir", ""),
                             "source": "installed"})
         known = {t["name"] for t in targets}
+        rcg, gy, _ = ssh("cat /userdata/system/configs/rpcs3/games.yml 2>/dev/null",
+                         timeout=30)
+        serials = extras_mod.parse_games_yml(gy) if rcg == 0 else {}
         rc, out, _ = ssh("ls -1 /userdata/roms/ps3 2>/dev/null")
         if rc == 0:
             for name in out.splitlines():
                 name = name.strip()
                 if name and name not in ("gamelist.xml", "_info.txt", "images", "videos") \
                         and name not in known:
-                    targets.append({"title_id": "", "name": name, "source": "rom"})
+                    targets.append({
+                        "title_id": serials.get(extras_mod.core_game_name(name), ""),
+                        "name": name, "source": "rom"})
         return {"platform": platform, "targets": targets}
     if platform in SWITCH_TARGETS:
         rc, out, _ = ssh("ls -1 /userdata/roms/switch 2>/dev/null")

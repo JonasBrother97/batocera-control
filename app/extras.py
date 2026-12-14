@@ -149,6 +149,41 @@ def fetch_github_latest(repo: str, asset_name: str | None = None,
     return parsed
 
 
+def core_game_name(name: str) -> str:
+    s = re.sub(r"\.iso$", "", (name or "").strip(), flags=re.IGNORECASE)
+    s = re.sub(r"\([^)]*\)", " ", s)
+    s = s.lower().replace("'", "").replace("’", "")
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return " ".join(s.split())
+
+
+def parse_games_yml(text: str) -> dict[str, str]:
+    """RPCS3 games.yml: `SERIAL: /path/to/game.iso` -> {core_name: serial}.
+
+    Cores that map to more than one serial (same game, other region) are
+    dropped as ambiguous rather than guessed.
+    """
+    by_core: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for line in (text or "").splitlines():
+        m = re.match(r'\s*([A-Z]{4}\d{5}):\s*"?(.+?)"?\s*$', line)
+        if not m:
+            continue
+        serial, path = m.group(1), m.group(2)
+        rel = path.split("/roms/ps3/", 1)[-1] if "/roms/ps3/" in path else path
+        folder = rel.split("/")[0]
+        core = core_game_name(folder)
+        if not core:
+            continue
+        if core in by_core and by_core[core] != serial:
+            ambiguous.add(core)
+        else:
+            by_core[core] = serial
+    for core in ambiguous:
+        by_core.pop(core, None)
+    return by_core
+
+
 def parse_pacman_q(text: str) -> list[dict]:
     out = []
     for line in (text or "").splitlines():
