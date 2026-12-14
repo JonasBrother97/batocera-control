@@ -23,7 +23,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -517,6 +517,53 @@ def games_search(q: str = ""):
             if len(parts) >= 5:
                 results.append({"system": parts[3], "name": "/".join(parts[4:])})
     return {"results": results}
+
+
+@app.get("/api/artwork/{system}/{game}")
+def artwork(system: str, game: str):
+    """Proxy one scraped artwork image (boxart preferred) from roms/<sys>/images/."""
+    if not _SYSTEM_RE.match(system):
+        raise HTTPException(400, "invalid system")
+    rc, out, _ = ssh(f"ls -1 /userdata/roms/{system}/images 2>/dev/null", timeout=30)
+    if rc != 0:
+        raise HTTPException(404, "no artwork folder for this system")
+    files = [ln.strip() for ln in out.splitlines() if ln.strip()]
+
+    def score(fn: str) -> int:
+        low = fn.lower()
+        if not low.startswith(game.lower()):
+            return 99
+        if "-image." in low:
+            return 0
+        if "-screenshot" in low:
+            return 1
+        if low.rsplit(".", 1)[-1] in ("jpg", "jpeg", "png", "webp"):
+            return 2
+        return 3
+
+    cands = [f for f in files if score(f) < 99 and f.rsplit(".", 1)[-1].lower()
+             in ("jpg", "jpeg", "png", "webp")]
+    if not cands:
+        raise HTTPException(404, "no artwork for this game")
+    best = min(cands, key=score)
+    path = f"/userdata/roms/{system}/images/{best}"
+    rc2, out2, _ = ssh(f"base64 -w0 {_shell_quote(path)} 2>/dev/null", timeout=60)
+    if rc2 != 0 or not out2.strip():
+        raise HTTPException(404, "artwork unreadable")
+    try:
+        data = base64.b64decode(out2.strip())
+    except Exception:
+        raise HTTPException(502, "artwork decode failed")
+    ext = best.rsplit(".", 1)[-1].lower()
+    ctype = {"png": "image/png", "webp": "image/webp"}.get(ext, "image/jpeg")
+    if data.startswith(b"\x89PNG"):
+        ctype = "image/png"
+    elif data.startswith(b"RIFF"):
+        ctype = "image/webp"
+    elif data.startswith(b"\xff\xd8"):
+        ctype = "image/jpeg"
+    return Response(data, media_type=ctype,
+                    headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/api/games/{system}")

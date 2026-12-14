@@ -163,6 +163,14 @@
   dialog::backdrop{background:rgba(3,5,10,.7);backdrop-filter:blur(4px)}
 
   label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:500}
+  .gamegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:12px;margin-top:10px}
+  .gamecard{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;transition:.15s}
+  .gamecard:hover{border-color:#46536a;transform:translateY(-2px)}
+  .gamecard.sel{border-color:var(--acc);box-shadow:0 0 0 2px rgba(139,92,246,.35)}
+  .gthumb{position:relative;height:118px;background:linear-gradient(135deg,#2e2450,#16202e)}
+  .ginit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:#6d7f9e}
+  .gthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .gname{padding:8px 10px;font-size:12.5px;line-height:1.35;color:var(--txt);word-break:break-word}
   @media (max-width:900px){
     body{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
     header{grid-row:1;grid-column:1;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
@@ -497,7 +505,7 @@ en:{
   "cfg.k.rewind":"Rewind","cfg.k.autosave":"Autosave/savestate","cfg.k.shaderset":"Shader set","cfg.k.bezel":"Bezel/decoration","cfg.k.hud":"HUD (perf/game/none)",
   "cfg.k.ra":"RetroAchievements","cfg.k.hdr":"HDR","cfg.k.vrr":"VRR (FreeSync)","cfg.k.updates":"Batocera update check","cfg.k.channel":"Channel (stable/butterfly)",
   "cfg.k.bluetooth":"Bluetooth","cfg.k.bgmusic":"ES background sounds","cfg.k.splash":"Splash screen","cfg.on":"1 (on)","cfg.off":"0 (off)",
-  "lib.title":"Systems / ROMs","lib.searchGames":"Search games in all systems…","lib.sysFilter":"Filter systems…","lib.gameFilter":"Filter games…","lib.results":"{n} result(s)","lib.help":"is shared from the homelab (CIFS). Click a system to list it.","lib.noSelection":"no system selected","lib.empty":"(empty)",
+  "lib.title":"Systems / ROMs","lib.searchGames":"Search games in all systems…","lib.sysFilter":"Filter systems…","lib.gameFilter":"Filter games…","lib.results":"{n} result(s)","lib.noSystems":"No systems with games","lib.help":"is shared from the homelab (CIFS). Click a system to list it.","lib.noSelection":"no system selected","lib.empty":"(empty)",
   "lib.ps3Installed":"PS3 — installed titles (RPCS3)","lib.ps3None":"no titles in dev_hdd0/game (updates/DLC appear here after installing)",
   "lib.ps3Patches":"RPCS3 patches (inventory)","lib.ps3PatchesHelp":"and per-game configs. Toggling individual patches is still done in RPCS3's Patch Manager.",
   "lib.titleId":"Title ID","lib.titleCol":"Title",
@@ -545,7 +553,7 @@ pt:{
   "cfg.k.rewind":"Rewind","cfg.k.autosave":"Autosave/savestate","cfg.k.shaderset":"Shader set","cfg.k.bezel":"Bezel/decoration","cfg.k.hud":"HUD (perf/game/none)",
   "cfg.k.ra":"RetroAchievements","cfg.k.hdr":"HDR","cfg.k.vrr":"VRR (FreeSync)","cfg.k.updates":"Check de updates do Batocera","cfg.k.channel":"Canal (stable/butterfly)",
   "cfg.k.bluetooth":"Bluetooth","cfg.k.bgmusic":"Sons de fundo do ES","cfg.k.splash":"Splash screen","cfg.on":"1 (ligado)","cfg.off":"0 (desligado)",
-  "lib.title":"Sistemas / ROMs","lib.searchGames":"Buscar jogos em todos os sistemas…","lib.sysFilter":"Filtrar sistemas…","lib.gameFilter":"Filtrar jogos…","lib.results":"{n} resultado(s)","lib.help":"é compartilhado do homelab (CIFS). Clique num sistema para listar.","lib.noSelection":"nenhum sistema selecionado","lib.empty":"(vazio)",
+  "lib.title":"Sistemas / ROMs","lib.searchGames":"Buscar jogos em todos os sistemas…","lib.sysFilter":"Filtrar sistemas…","lib.gameFilter":"Filtrar jogos…","lib.results":"{n} resultado(s)","lib.noSystems":"Nenhum sistema com jogos","lib.help":"é compartilhado do homelab (CIFS). Clique num sistema para listar.","lib.noSelection":"nenhum sistema selecionado","lib.empty":"(vazio)",
   "lib.ps3Installed":"PS3 — títulos instalados (RPCS3)","lib.ps3None":"nenhum título em dev_hdd0/game (updates/DLC aparecem aqui após instalar)",
   "lib.ps3Patches":"Patches do RPCS3 (inventário)","lib.ps3PatchesHelp":"e configs por jogo. Ligar/desligar patch específico ainda é feito no Patch Manager do RPCS3.",
   "lib.titleId":"Title ID","lib.titleCol":"Título",
@@ -771,7 +779,8 @@ $('#btnCfgSave').onclick=async()=>{
 async function loadBiblio(){
   try{
     const s=await api('/api/systems');
-    $('#sysChips').innerHTML=s.systems.map(x=>`<span class="chip" data-sys="${esc(x.system)}">${esc(x.system)}<span class="cnt">${x.count}</span></span>`).join('');
+    const withGames=s.systems.filter(x=>x.count>0);
+    $('#sysChips').innerHTML=withGames.length?withGames.map(x=>`<span class="chip" data-sys="${esc(x.system)}">${esc(x.system)}<span class="cnt">${x.count}</span></span>`).join(''):`<span class="dim">${esc(t('lib.noSystems'))}</span>`;
     document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=()=>selectSystem(ch.dataset.sys));
   }catch(e){toast(e.message,'err');}
 }
@@ -782,13 +791,18 @@ async function selectSystem(sys, highlight=''){
   if(sys==='ps3')loadPs3Card();
   $('#gameFilter').value=highlight;
   try{const g=await api('/api/games/'+sys);
-    $('#gamesList').innerHTML=g.games.length?'<ul>'+g.games.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':`<span class="dim">${esc(t('lib.empty'))}</span>`;
+    $('#gamesTitle').textContent=sys+' ('+g.games.length+')';
+    $('#gamesList').innerHTML=g.games.length?'<div class="gamegrid">'+g.games.map(x=>`<div class="gamecard" data-gname="${esc(x)}" title="${esc(x)}"><div class="gthumb"><span class="ginit">${esc((x.replace(/^[^A-Za-z0-9]+/,'')[0]||'?').toUpperCase())}</span><img loading="lazy" src="/api/artwork/${encodeURIComponent(sys)}/${encodeURIComponent(x)}" onerror="this.style.display='none'"></div><div class="gname">${esc(x)}</div></div>`).join('')+'</div>':`<span class="dim">${esc(t('lib.empty'))}</span>`;
+    document.querySelectorAll('.gamecard').forEach(c=>c.onclick=()=>{
+      document.querySelectorAll('.gamecard.sel').forEach(o=>o.classList.remove('sel'));
+      c.classList.add('sel');
+    });
     applyGameFilter();
   }catch(e){$('#gamesList').textContent=e.message;}
 }
 function applyGameFilter(){
   const q=($('#gameFilter')?.value||'').toLowerCase();
-  document.querySelectorAll('#gamesList li').forEach(li=>{li.style.display=!q||li.textContent.toLowerCase().includes(q)?'':'none';});
+  document.querySelectorAll('#gamesList .gamecard').forEach(c=>{c.style.display=!q||c.dataset.gname.toLowerCase().includes(q)?'':'none';});
 }
 async function loadPs3Card(){
   try{
