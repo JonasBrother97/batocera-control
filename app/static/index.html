@@ -257,7 +257,6 @@
 <nav id="tabs">
   <button data-tab="sistema" class="on" data-i18n="tab.system">System</button>
   <button data-tab="config" data-i18n="tab.config">Configuration</button>
-  <button data-tab="biblio" data-i18n="tab.library">Library</button>
   <button data-tab="updates" data-i18n="tab.updates">Updates / DLC</button>
   <button data-tab="extras" data-i18n="tab.extras">Extras</button>
   <button data-tab="hist" data-i18n="tab.history">History</button>
@@ -343,31 +342,6 @@
     </div>
   </section>
 
-  <!-- LIBRARY -->
-  <section class="tab" id="tab-biblio">
-    <div class="card">
-      <h2 data-i18n="lib.title">Systems / ROMs</h2>
-      <p class="dim"><code>/userdata/roms</code> <span data-i18n="lib.help">is shared from the homelab (CIFS). Click a system to list it.</span></p>
-      <label data-i18n="lib.searchGames">Search games in all systems…</label>
-      <input id="gameSearch" data-i18n-ph="lib.searchGames">
-      <div id="gameSearchResults"></div>
-      <label style="margin-top:10px" data-i18n="lib.sysFilter">Filter systems…</label>
-      <input id="sysFilter" data-i18n-ph="lib.sysFilter">
-      <div id="sysChips" style="margin-top:6px"></div>
-      <h3 id="gamesTitle"></h3>
-      <label data-i18n="lib.gameFilter">Filter games…</label>
-      <input id="gameFilter" data-i18n-ph="lib.gameFilter">
-      <div id="gamesList" class="dim">—</div>
-    </div>
-    <div class="card" id="ps3Card" style="display:none">
-      <h2 data-i18n="lib.ps3Installed">PS3 — installed titles (RPCS3)</h2>
-      <div id="ps3Installed"><span class="dim" data-i18n="common.loading">loading…</span></div>
-      <h3 data-i18n="lib.ps3Patches">RPCS3 patches (inventory)</h3>
-      <p class="dim"><code>configs/rpcs3/patches/</code> <span data-i18n="lib.ps3PatchesHelp">and per-game configs. Toggling individual patches is still done in RPCS3's Patch Manager.</span></p>
-      <pre id="ps3Patches">…</pre>
-    </div>
-  </section>
-
   <!-- UPDATES -->
   <section class="tab" id="tab-updates">
     <div class="card">
@@ -434,6 +408,10 @@
         <span class="dim" id="batchStatus"></span>
       </div>
       <span class="dim" id="upStatus"></span>
+      <details id="updInstalled" style="margin-top:14px">
+        <summary class="dim" data-i18n="upd.installedTitle">Installed titles on this console</summary>
+        <div id="updInstalledList" class="dim" style="margin-top:8px">—</div>
+      </details>
     </div>
   </section>
 
@@ -576,7 +554,7 @@ en:{
   "upd.title":"Install update / DLC (your file)",
   "upd.help":"Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.",
   "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install all for this console","upd.title2":"Install update / DLC","psn.note2":"Free title updates straight from Sony's servers by title ID (like Rusty-PSN). DLC is not available here (PSN store only).","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
-  "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcBox":"On the Batocera","upd.folderHint":"Expected folder:","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
+  "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcBox":"On the Batocera","upd.folderHint":"Expected folder:","upd.installedTitle":"Installed titles on this console","upd.noInstalled":"Nothing installed on this console yet","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
   "upd.install":"Install on selected game","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
   "upd.ncas":"NCAs in container: ","upd.badPkg":"unrecognized PKG header","upd.badContainer":"container: ",
@@ -624,7 +602,7 @@ pt:{
   "upd.title":"Instalar update / DLC (arquivo seu)",
   "upd.help":"Nada é baixado de terceiros: você fornece o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch); a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.",
   "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar todos deste console","upd.title2":"Instalar update / DLC","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
-  "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.srcBox":"No próprio Batocera","upd.folderHint":"Pasta esperada:","upd.srcPsn":"Servidor de updates PSN (estilo Rusty-PSN)","upd.stepGame":"Jogo","upd.stepFile":"Arquivo","upd.stepInstall":"Instalar","upd.selGame":"Jogo selecionado","psn.downloadAll":"Baixar updates de todos os jogos de PS3 (Sony)","psn.downloadAllNote":"Para cada jogo de PS3 com Title ID conhecido: baixa todos os title updates dos servidores da Sony (SHA-1 conferido) pra roms/ps3_update/update/ no SMB. Nada é instalado na caixa.","psn.allDone":"{games} jogo(s) processado(s) · {files} arquivo(s) baixado(s) · {fail} com falha","psn.note":"Baixa PKGs de update gratuitos direto dos servidores oficiais da Sony pelo Title ID (como Rusty-PSN/PySN), salva uma cópia em roms/ps3_update/update/ no SMB e instala via RPCS3. DLC não vem por aqui (só pela PSN Store).","psn.search":"Buscar updates","psn.download":"Baixar","psn.version":"Versão","psn.size":"Tamanho","psn.fw":"FW mín.","psn.none":"Nenhum update encontrado nos servidores da Sony pra esse title ID (região errada ou jogo nunca atualizado).","psn.orderNote":"Updates de PS3 são incrementais: instale as versões em ordem crescente.","upd.drop":"Arraste o arquivo aqui ou",
+  "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.srcBox":"No próprio Batocera","upd.folderHint":"Pasta esperada:","upd.installedTitle":"Títulos instalados neste console","upd.noInstalled":"Nada instalado neste console ainda","upd.srcPsn":"Servidor de updates PSN (estilo Rusty-PSN)","upd.stepGame":"Jogo","upd.stepFile":"Arquivo","upd.stepInstall":"Instalar","upd.selGame":"Jogo selecionado","psn.downloadAll":"Baixar updates de todos os jogos de PS3 (Sony)","psn.downloadAllNote":"Para cada jogo de PS3 com Title ID conhecido: baixa todos os title updates dos servidores da Sony (SHA-1 conferido) pra roms/ps3_update/update/ no SMB. Nada é instalado na caixa.","psn.allDone":"{games} jogo(s) processado(s) · {files} arquivo(s) baixado(s) · {fail} com falha","psn.note":"Baixa PKGs de update gratuitos direto dos servidores oficiais da Sony pelo Title ID (como Rusty-PSN/PySN), salva uma cópia em roms/ps3_update/update/ no SMB e instala via RPCS3. DLC não vem por aqui (só pela PSN Store).","psn.search":"Buscar updates","psn.download":"Baixar","psn.version":"Versão","psn.size":"Tamanho","psn.fw":"FW mín.","psn.none":"Nenhum update encontrado nos servidores da Sony pra esse title ID (região errada ou jogo nunca atualizado).","psn.orderNote":"Updates de PS3 são incrementais: instale as versões em ordem crescente.","upd.drop":"Arraste o arquivo aqui ou",
   "upd.install":"Instalar no jogo selecionado","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
   "upd.ncas":".nca no container: ","upd.badPkg":"cabeçalho PKG não reconhecido","upd.badContainer":"container: ",
@@ -671,7 +649,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('on'));
   $('#tab-'+b.dataset.tab).classList.add('on');
-  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger,extras:loadExtras,updates:()=>{loadPlatforms();}}[b.dataset.tab]||(()=>{}))();
+  ({config:loadConfig,hist:loadLedger,extras:loadExtras,updates:()=>{loadPlatforms();}}[b.dataset.tab]||(()=>{}))();
 });
 
 // connection
@@ -975,69 +953,6 @@ $('#btnCfgSave').onclick=async()=>{
 };
 
 // library
-async function loadBiblio(){
-  try{
-    const s=await api('/api/systems');
-    const withGames=s.systems.filter(x=>x.count>0);
-    $('#sysChips').innerHTML=withGames.length?withGames.map(x=>`<span class="chip" data-sys="${esc(x.system)}">${esc(x.system)}<span class="cnt">${x.count}</span></span>`).join(''):`<span class="dim">${esc(t('lib.noSystems'))}</span>`;
-    document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=()=>selectSystem(ch.dataset.sys));
-  }catch(e){toast(e.message,'err');}
-}
-async function openGameScope(sys,name){
-  const radio=document.querySelector('input[name="cfgScope"][value="game"]');
-  if(radio){radio.checked=true;}
-  $('#cfgSysWrap').style.display='block';
-  $('#cfgGameWrap').style.display='block';
-  const sysSel=$('#cfgSystem');
-  if(sysSel){
-    if(!sysSel.options.length){
-      const r=await api('/api/systems');
-      const withGames=r.systems.filter(x=>x.count>0).sort((a,b)=>a.system.localeCompare(b.system,'pt-BR'));
-      sysSel.innerHTML=withGames.map(x=>`<option value="${esc(x.system)}">${esc(x.system)}</option>`).join('');
-    }
-    sysSel.value=sys;
-    await loadGamesForScope();
-    const gSel=$('#cfgGame');
-    if(gSel){gSel.value=name;gSel.dataset.wired='1';gSel.onchange=()=>loadSchema();}
-  }
-  document.querySelectorAll('#tabs button').forEach(b=>{
-    b.classList.toggle('on',b.dataset.tab==='config');
-  });
-  document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('on'));
-  $('#tab-config').classList.add('on');
-  window.scrollTo({top:0});
-  await loadConfig();
-}
-async function selectSystem(sys, highlight=''){
-  document.querySelectorAll('[data-sys]').forEach(x=>x.classList.toggle('on',x.dataset.sys===sys));
-  $('#gamesTitle').textContent=sys;$('#gamesList').textContent=t('common.loading');
-  $('#ps3Card').style.display=sys==='ps3'?'block':'none';
-  if(sys==='ps3')loadPs3Card();
-  $('#gameFilter').value=highlight;
-  try{const g=await api('/api/games/'+sys);
-    $('#gamesTitle').textContent=sys+' ('+g.games.length+')';
-    $('#gamesList').innerHTML=g.games.length?'<div class="gamegrid">'+g.games.map(x=>`<div class="gamecard" data-gname="${esc(x)}" title="${esc(x)}"><div class="gthumb"><span class="ginit">${esc((x.replace(/^[^A-Za-z0-9]+/,'')[0]||'?').toUpperCase())}</span><img loading="lazy" src="/api/artwork/${encodeURIComponent(sys)}/${encodeURIComponent(x)}" onerror="this.style.display='none'"></div><div class="gname">${esc(x)}</div></div>`).join('')+'</div>':`<span class="dim">${esc(t('lib.empty'))}</span>`;
-    document.querySelectorAll('.gamecard').forEach(c=>c.onclick=()=>{
-      document.querySelectorAll('.gamecard.sel').forEach(o=>o.classList.remove('sel'));
-      c.classList.add('sel');
-      openGameScope(sys,c.dataset.gname);
-    });
-    applyGameFilter();
-  }catch(e){$('#gamesList').textContent=e.message;}
-}
-function applyGameFilter(){
-  const q=($('#gameFilter')?.value||'').toLowerCase();
-  document.querySelectorAll('#gamesList .gamecard').forEach(c=>{c.style.display=!q||c.dataset.gname.toLowerCase().includes(q)?'':'none';});
-}
-async function loadPs3Card(){
-  try{
-    const p=await api('/api/ps3/installed');
-    $('#ps3Installed').innerHTML=p.titles.length
-      ?'<table><tr><th>'+esc(t('lib.titleId'))+'</th><th>'+esc(t('lib.titleCol'))+'</th><th>APP_VER</th><th>VERSION</th></tr>'+p.titles.map(tt=>`<tr><td>${esc(tt.TITLE_ID)}</td><td>${esc(tt.TITLE||tt.dir)}</td><td>${esc(tt.APP_VER||'')}</td><td>${esc(tt.VERSION||'')}</td></tr>`).join('')+'</table>'
-      :`<span class="dim">${esc(p.note||t('lib.ps3None'))}</span>`;
-  }catch(e){$('#ps3Installed').textContent=e.message;}
-  api('/api/ps3/patches').then(r=>$('#ps3Patches').textContent=r.inventory).catch(e=>$('#ps3Patches').textContent=e.message);
-}
 
 // updates: source switch
 let browseSource='box', browsePath='';
@@ -1081,6 +996,7 @@ $('#upPlatform').onchange=e=>{
   syncPsnAvailability();
   browsePath='';
   loadTargets();
+  loadInstalledTitles();
   const src=document.querySelector('input[name="upSource"]:checked').value;
   if(src==='box'||src==='smb')applySourcePanels();
 };
@@ -1109,6 +1025,18 @@ async function loadPlatforms(){
   const hint=$('#updFolderHint');
   if(hint)hint.innerHTML=`${esc(t('upd.folderHint'))} <b>${esc(platformFolder(sel.value))}/update</b> · dlc: <b>${esc(platformFolder(sel.value))}/dlc</b>`;
   loadTargets();
+}
+async function loadInstalledTitles(){
+  const box=$('#updInstalledList'); if(!box)return;
+  const platform=$('#upPlatform').value;
+  if(platform!=='rpcs3'){box.textContent='—';return;}
+  box.textContent=t('common.loading');
+  try{
+    const r=await api('/api/ps3/installed');
+    box.innerHTML=(r.titles||[]).length
+      ? '<table>'+r.titles.map(x=>`<tr><td class="mono">${esc(x.TITLE_ID)}</td><td>${esc(x.TITLE||x.dir)}</td></tr>`).join('')+'</table>'
+      : (r.note||t('upd.noInstalled'));
+  }catch(e){box.textContent=e.message;}
 }
 async function loadTargets(){
   const platform=$('#upPlatform').value;
@@ -1574,28 +1502,7 @@ $('#storeFilter').addEventListener('input',e=>{
   storeFilterTimer=setTimeout(()=>loadStore(v),350);
 });
 
-// ---- search/filter wiring (Library, Config, History, Updates) ----
-$('#sysFilter').addEventListener('input',e=>{
-  const q=e.target.value.toLowerCase();
-  document.querySelectorAll('[data-sys]').forEach(ch=>{ch.style.display=!q||ch.dataset.sys.includes(q)?'':'none';});
-});
-$('#gameFilter').addEventListener('input',applyGameFilter);
-let searchTimer=null;
-$('#gameSearch').addEventListener('input',e=>{
-  clearTimeout(searchTimer);
-  const q=e.target.value.trim(), box=$('#gameSearchResults');
-  if(q.length<2){box.innerHTML='';return;}
-  searchTimer=setTimeout(async()=>{
-    try{
-      const r=await api('/api/games/search?q='+encodeURIComponent(q));
-      box.innerHTML=r.results.length
-        ?'<div class="dim" style="margin:4px 0">'+esc(t('lib.results',{n:r.results.length}))+'</div>'
-          +r.results.map(x=>`<div><span class="chip" data-goto-sys="${esc(x.system)}" data-goto-name="${esc(x.name)}">${esc(x.system)} · ${esc(x.name)}</span></div>`).join('')
-        :'';
-      box.querySelectorAll('[data-goto-sys]').forEach(el=>el.onclick=()=>selectSystem(el.dataset.gotoSys,el.dataset.gotoName));
-    }catch(err){box.innerHTML='<span class="status-bad">'+esc(err.message)+'</span>';}
-  },300);
-});
+// ---- search/filter wiring (Config, History, Updates) ----
 function applyCfgFilter(){
   const q=($('#cfgFilter')?.value||'').toLowerCase();
   document.querySelectorAll('.cfgField').forEach(el=>{el.style.display=!q||el.dataset.search.includes(q)?'':'none';});
