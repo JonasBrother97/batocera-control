@@ -2280,6 +2280,7 @@ def _lichii_set_dirs(
     user_dirs: list[str],
     hide_backend_warning: bool | None = None,
     force_x11: bool | None = None,
+    fullscreen: bool | None = None,
 ) -> str:
     existing = _lichii_parse_dirs(text)
     builtins = [d for d in existing if d in _LICHII_BUILTIN_DIRS]
@@ -2334,6 +2335,11 @@ def _lichii_set_dirs(
     s0, s1 = bounds
     if force_x11 is not None:
         _lichii_set_ui_key(lines, s0, s1, "gui_force_x11", "true" if force_x11 else "false")
+    bounds = _lichii_section_bounds(lines, "UI")
+    assert bounds is not None
+    s0, s1 = bounds
+    if fullscreen is not None:
+        _lichii_set_ui_key(lines, s0, s1, "fullscreen", "true" if fullscreen else "false")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -2389,7 +2395,7 @@ def _write_lichii_system_entry() -> None:
         'ROM="$1"\n'
         "cd /userdata/system\n"
         "unclutter-remote -s\n"
-        f"'{appimage}' \"$ROM\"\n"
+        f"'{appimage}' --fullscreen \"$ROM\"\n"
         "unclutter-remote -h\n"
     )
     tmp = os.path.join(tempfile.gettempdir(), "lichii-run.sh.new")
@@ -2458,6 +2464,7 @@ def _lichii_payload(paths_map: dict[str, str]) -> dict:
         ),
         "hide_backend_warning": _lichii_get_ui_bool(text, "gui_hide_backend_warning", False),
         "force_x11": _lichii_get_ui_bool(text, "gui_force_x11", False),
+        "fullscreen": _lichii_get_ui_bool(text, "fullscreen", False),
     }
 
 
@@ -2473,6 +2480,7 @@ class LichiiFoldersIn(BaseModel):
     skip_import_wizard: bool = False
     hide_backend_warning: bool | None = None
     force_x11: bool | None = None
+    fullscreen: bool | None = None
 
 
 @app.get("/api/extras/lichii/config")
@@ -2537,6 +2545,7 @@ def lichii_config_set(body: LichiiFoldersIn):
         dirs,
         hide_backend_warning=body.hide_backend_warning,
         force_x11=body.force_x11,
+        fullscreen=body.fullscreen,
     )
     running = _remote_truth(
         "ps -ef | grep -F '/userdata/system/lichii/appimages/' | grep -v grep | grep -q . && echo YES"
