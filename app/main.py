@@ -266,10 +266,51 @@ def audio_devices():
             parts = ln.split("\t")
             devices.append({"id": parts[0].strip(),
                             "label": (parts[1].strip() if len(parts) > 1 else parts[0].strip())})
-    current = None
     cf = fetch_conf()
-    current = cf.get("audio.device")
-    return {"devices": devices, "current": current}
+    live_volume = None
+    rc2, out2, _ = ssh("batocera-audio getSystemVolume 2>/dev/null", timeout=20)
+    if rc2 == 0:
+        m = re.search(r"\d+", out2 or "")
+        if m:
+            live_volume = int(m.group(0))
+    def _int_or_none(v):
+        try:
+            return int(v) if v is not None else None
+        except ValueError:
+            return None
+    return {"devices": devices, "current": cf.get("audio.device"),
+            "volume": _int_or_none(cf.get("audio.volume")),
+            "boost": _int_or_none(cf.get("audio.volume.boost")),
+            "live_volume": live_volume}
+
+
+class AudioVolumeIn(BaseModel):
+    volume: int
+    device: str | None = None
+
+
+@app.post("/api/audio/volume")
+def audio_set_volume(body: AudioVolumeIn):
+    """Persist startup volume in batocera.conf (audio.volume, restored at
+    boot by batocera-audio) and apply it live with setSystemVolume."""
+    if not (0 <= body.volume <= 100):
+        raise HTTPException(400, "volume must be between 0 and 100")
+    changes: dict[str, str | None] = {"audio.volume": str(body.volume)}
+    if body.device:
+        if not re.fullmatch(r"[A-Za-z0-9._\-]+", body.device):
+            raise HTTPException(400, "invalid audio device")
+        changes["audio.device"] = body.device
+    result = apply_config(ConfigApplyIn(changes=changes, reason="startup volume"))
+    live_applied = False
+    live_out = ""
+    if body.device:
+        rc0, out0, err0 = ssh(f"batocera-audio set {_shell_quote(body.device)}", timeout=30)
+        live_out += (out0 + err0).strip()[-200:]
+    rc, out, err = ssh(f"batocera-audio setSystemVolume {body.volume}", timeout=30)
+    live_applied = rc == 0
+    live_out = (live_out + (out + err).strip()[-200:]).strip()
+    return {"ok": True, "volume": body.volume, "live_applied": live_applied,
+            "live_output": live_out, "config": result}
 
 
 # --------------------------------------------------------------- resolutions

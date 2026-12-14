@@ -495,7 +495,7 @@ en:{
   "res.output":"Output","res.mode":"Mode (emulator)","res.es":"ES resolution","res.custom":"custom ↑","res.forEs":" for ES","res.inConf":"(in batocera.conf)",
   "res.restart":"restart EmulationStation after applying","res.apply":"Apply resolution",
   "res.confirm":"Write {body} to batocera.conf (automatic backup first)? If the TV goes black, revert under Configuration → Backups.",
-  "audio.title":"Audio","audio.device":"Device","audio.volume":"Volume (0-100)","audio.apply":"Apply audio","audio.applied":"Audio applied: ",
+  "audio.title":"Audio","audio.device":"Device","audio.volume":"Startup volume (0-100, applied at boot)","audio.apply":"Apply audio","audio.applied":"Audio applied: ","audio.invalidVol":"Enter a volume between 0 and 100","audio.liveOk":"live volume applied","audio.liveFail":"saved for next boot (live set failed)",
   "logs.title":"Logs","logs.file":"File","logs.read":"Read log",
   "cfg.title":"Configuration","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
   "cfg.perSystem":"Per-system override","cfg.system":"System","cfg.option":"Option","cfg.anyKey":"Arbitrary key (allowlist)","cfg.key":"Key","cfg.valueRemove":"Value (empty = remove)",
@@ -543,7 +543,7 @@ pt:{
   "res.output":"Saída","res.mode":"Modo (emulador)","res.es":"Resolução do ES","res.custom":"personalizada ↑","res.forEs":" p/ ES","res.inConf":"(no batocera.conf)",
   "res.restart":"reiniciar o EmulationStation depois de aplicar","res.apply":"Aplicar resolução",
   "res.confirm":"Gravar {body} no batocera.conf (com backup automático antes)? Se a TV ficar sem imagem, reverta em Configuração → Backups.",
-  "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume (0-100)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ",
+  "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume ao iniciar (0-100, aplicado no boot)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ","audio.invalidVol":"Informe um volume entre 0 e 100","audio.liveOk":"volume aplicado na hora","audio.liveFail":"salvo pro próximo boot (aplicar ao vivo falhou)",
   "logs.title":"Logs","logs.file":"Arquivo","logs.read":"Ler log",
   "cfg.title":"Configuração","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
   "cfg.perSystem":"Override por sistema","cfg.system":"Sistema","cfg.option":"Opção","cfg.anyKey":"Chave arbitrária (allowlist)","cfg.key":"Chave","cfg.valueRemove":"Valor (vazio = remover)",
@@ -702,6 +702,7 @@ async function loadSystem(){
   try{
     const a=await api('/api/audio');
     $('#audioDev').innerHTML=a.devices.map(d=>`<option value="${esc(d.id)}" ${d.id===a.current?'selected':''}>${esc(d.label)}</option>`).join('')||'<option>auto</option>';
+    if(a.volume!=null)$('#audioVol').value=a.volume;
   }catch(e){}
   try{const c=await api('/api/config');const v=c.values['audio.volume'];if(v)$('#audioVol').value=v.value;}catch(e){}
 }
@@ -714,8 +715,12 @@ $('#btnResApply').onclick=async()=>{
   catch(e){toast(e.message,'err');}
 };
 $('#btnAudioApply').onclick=async()=>{
-  try{const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({reason:'audio',changes:{'audio.device':$('#audioDev').value,'audio.volume':String($('#audioVol').value)}})});
-    toast(t('audio.applied')+JSON.stringify(r.diff||[]),'ok');}catch(e){toast(e.message,'err');}
+  const vol=parseInt($('#audioVol').value,10);
+  if(isNaN(vol)||vol<0||vol>100)return toast(t('audio.invalidVol'),'err');
+  try{
+    const r=await api('/api/audio/volume',{method:'POST',body:JSON.stringify({volume:vol,device:$('#audioDev').value||undefined})});
+    toast(t('audio.applied')+JSON.stringify(r.config?.diff||[])+' · '+(r.live_applied?t('audio.liveOk'):t('audio.liveFail')),'ok');
+  }catch(e){toast(e.message,'err');}
 };
 const power=async(action,key)=>{if(!connected)return toast(t('conn.offline'),'err');if(!await confirmDlg(t(key),t(key)+'?'))return;
   try{const r=await api('/api/power',{method:'POST',body:JSON.stringify({action})});toast(r.message,'ok');}catch(e){toast(e.message,'err');}};
