@@ -1156,7 +1156,18 @@ def logs(name: str, lines: int = 120):
 def extras_catalog():
     recipe = extras_mod.CLONEHERO_RECIPE
     rc, out, _ = ssh(f"test -x {recipe['binary']} && echo YES; "
-                     f"test -f {recipe['launcher']} && echo LAUNCHER", timeout=30)
+                     f"test -f {recipe['launcher']} && echo LAUNCHER; "
+                     f"readlink -f /userdata/system/.clonehero/Songs 2>/dev/null; "
+                     f"test -L /userdata/system/.clonehero/Songs && echo SYMLINK", timeout=30)
+    songs_location = None
+    songs_symlink = False
+    if rc == 0:
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith("/") and "clonehero" in line.lower() or line.startswith("/userdata"):
+                songs_location = line
+            elif line == "SYMLINK":
+                songs_symlink = True
     latest = store.latest_extra("clonehero")
     return {
         "reachable": rc == 0,
@@ -1166,6 +1177,7 @@ def extras_catalog():
             "installed": rc == 0 and "YES" in out,
             "launcher_ok": "LAUNCHER" in out,
             "binary": recipe["binary"], "songs_dir": recipe["songs_dir"],
+            "songs_location": songs_location, "songs_symlink": songs_symlink,
             "ledger_version": (latest or {}).get("version"),
             "ledger_status": (latest or {}).get("status"),
         }],
@@ -1257,6 +1269,56 @@ def clonehero_uninstall(body: CloneUninstallIn):
         store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
     store.add_event("extras", f"clonehero uninstalled (purge_data={body.purge_data})")
     return {"ok": True, "removed": allowed}
+
+
+class SongsLocationIn(BaseModel):
+    path: str
+
+
+@app.post("/api/extras/clonehero/songs-location")
+def clonehero_songs_location(body: SongsLocationIn):
+    """Point ~/.clonehero/Songs at a user-defined folder (box-local, Talos or
+    any mounted NAS path), moving existing songs there first."""
+    target = body.path.strip()
+    if not extras_mod.valid_songs_path(target):
+        raise HTTPException(
+            400, "invalid songs path (must be under /userdata/, /mnt/ or /media/)")
+    link = "/userdata/system/.clonehero/Songs"
+    script = f"""
+TARGET={_shell_quote(target)}
+LINK={_shell_quote(link)}
+mkdir -p /userdata/system/.clonehero
+mkdir -p "$TARGET"
+if [ -L "$LINK" ]; then OLD=$(readlink -f "$LINK"); else OLD="$LINK"; fi
+echo "PREVIOUS=$OLD"
+if [ -d "$OLD" ] && [ "$OLD" != "$TARGET" ]; then
+  cp -a "$OLD"/. "$TARGET"/ 2>/dev/null && echo COPIED_OK || echo COPY_FAILED
+fi
+if [ "$TARGET" = "$LINK" ]; then
+  if [ -L "$LINK" ]; then rm -f "$LINK"; fi
+  mkdir -p "$LINK"
+else
+  if [ -d "$LINK" ] && [ ! -L "$LINK" ]; then rm -rf "$LINK"; fi
+  ln -sfn "$TARGET" "$LINK"
+fi
+echo "NOW=$(readlink -f "$LINK")"
+echo SONGS_DONE
+"""
+    rc, out, err = ssh(script, timeout=1800)
+    combined = (out + err).strip()
+    if rc != 0 or "SONGS_DONE" not in combined:
+        raise HTTPException(502, f"failed to set songs location: {combined[-400:]}")
+    now_m = re.search(r"NOW=(.+)", combined)
+    prev_m = re.search(r"PREVIOUS=(.+)", combined)
+    now = now_m.group(1).strip() if now_m else target
+    prev = prev_m.group(1).strip() if prev_m else ""
+    copied = "COPIED_OK" in combined
+    store.add_extra(kind="config", name="clonehero-songs", version=now,
+                    detail=f"previous={prev} copied={copied}",
+                    paths=[now, link], status="ok")
+    store.add_event("extras", f"clonehero songs -> {now}")
+    return {"ok": True, "path": now, "previous": prev, "copied_existing": copied,
+            "output_tail": combined[-600:]}
 
 
 @app.get("/api/extras/store/packages")

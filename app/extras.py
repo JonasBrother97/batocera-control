@@ -28,6 +28,26 @@ def valid_package_name(name: str) -> bool:
     return bool(_PKG_RE.fullmatch(name or ""))
 
 
+_SONGS_LINK = "/userdata/system/.clonehero/Songs"
+_SONGS_ALLOWED_PREFIXES = ("/userdata/", "/mnt/", "/media/")
+
+
+def valid_songs_path(path: str) -> bool:
+    """User-defined songs folder: absolute path on user storage areas only."""
+    p = (path or "").strip()
+    if not p.startswith("/") or len(p) > 512 or '"' in p or "\n" in p or "\r" in p:
+        return False
+    if ".." in p.split("/"):
+        return False
+    return p.startswith(_SONGS_ALLOWED_PREFIXES)
+
+
+SONGS_PRESETS = {
+    "local": "/userdata/system/.clonehero/Songs",
+    "talos": "/userdata/roms/ports/CloneHero/Songs",
+}
+
+
 def parse_pacman_q(text: str) -> list[dict]:
     """`pacman -Q` output: one `name version` pair per line."""
     out = []

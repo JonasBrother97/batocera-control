@@ -188,6 +188,17 @@ class TestExtras(unittest.TestCase):
         got = extras.parse_store_list("Available packages:\nclonehero\nzaparoo-core\nclonehero\n")
         self.assertEqual(got, ["clonehero", "zaparoo-core"])
 
+    def test_valid_songs_path(self):
+        import extras
+        self.assertTrue(extras.valid_songs_path("/userdata/roms/ports/CloneHero/Songs"))
+        self.assertTrue(extras.valid_songs_path("/userdata/system/.clonehero/Songs"))
+        self.assertTrue(extras.valid_songs_path("/mnt/nas/clonehero/songs"))
+        self.assertTrue(extras.valid_songs_path("/media/usb1/songs"))
+        self.assertFalse(extras.valid_songs_path("relative/path"))
+        self.assertFalse(extras.valid_songs_path("/etc/passwd"))
+        self.assertFalse(extras.valid_songs_path("/userdata/../etc/passwd"))
+        self.assertFalse(extras.valid_songs_path('/userdata/x"y'))
+
     def test_store_extras_ledger(self):
         import tempfile as _tf
         from store import Store
