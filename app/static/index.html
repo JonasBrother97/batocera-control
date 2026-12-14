@@ -881,16 +881,46 @@ function renderCfgGroups(){
   });
   applyCfgFilter();
 }
+let cfgSchemaSeq=0;
 async function loadSchema(){
   const p=cfgScopeParams();
+  const seq=++cfgSchemaSeq;
+  if(!p.system&&cfgScope()!==''){
+    await ensureSystems();                    // populate and pick the first console
+    const sel=$('#cfgSystem');
+    if(!sel.value&&sel.options.length)sel.selectedIndex=0;
+    return loadSchema();
+  }
   if(!cfgSchemaCache[p.key]){
     const q=new URLSearchParams();
     if(p.system)q.set('system',p.system);
     if(p.game)q.set('game',p.game);
-    cfgSchemaCache[p.key]=await api('/api/config/schema'+(q.toString()?'?'+q.toString():''));
+    try{
+      cfgSchemaCache[p.key]=await api('/api/config/schema'+(q.toString()?'?'+q.toString():''));
+    }catch(e){if(seq===cfgSchemaSeq)toast(e.message,'err');return;}
   }
+  if(seq!==cfgSchemaSeq)return;          // a newer request superseded this one
   cfgSchema=cfgSchemaCache[p.key];
   renderCfgGroups();
+}
+async function ensureSystems(){
+  const sel=$('#cfgSystem');
+  if(sel.options.length)return;
+  const r=await api('/api/systems');
+  const withGames=r.systems.filter(x=>x.count>0).sort((a,b)=>a.system.localeCompare(b.system,'pt-BR'));
+  sel.innerHTML=withGames.map(x=>`<option value="${esc(x.system)}">${esc(x.system)}</option>`).join('');
+  const remembered=localStorage.getItem('bcCfgSystem');
+  if(remembered&&withGames.some(x=>x.system===remembered))sel.value=remembered;
+  else{
+    const best=[...withGames].sort((a,b)=>b.count-a.count)[0];   // most games first
+    if(best)sel.value=best.system;
+  }
+  sel.onchange=async()=>{
+    if(!sel.value&&sel.options.length)sel.selectedIndex=0;   // never leave it blank
+    if(sel.value)localStorage.setItem('bcCfgSystem',sel.value);
+    if(cfgScope()==='game')await loadGamesForScope();
+    await loadSchema();
+  };
 }
 async function loadGamesForScope(){
   const sys=$('#cfgSystem').value, sel=$('#cfgGame');
@@ -905,18 +935,15 @@ async function loadGamesForScope(){
 async function loadConfig(){
   try{
     const c=await api('/api/config');cfgValues=c.values;
-    const sysSel=$('#cfgSystem');
-    if(sysSel && !sysSel.options.length){
-      const s=await api('/api/systems');
-      const withGames=s.systems.filter(x=>x.count>0).sort((a,b)=>a.system.localeCompare(b.system,'pt-BR'));
-      sysSel.innerHTML=withGames.map(x=>`<option value="${esc(x.system)}">${esc(x.system)}</option>`).join('');
-      const remembered=localStorage.getItem('bcCfgSystem');
-      if(remembered&&withGames.some(x=>x.system===remembered))sysSel.value=remembered;
-      sysSel.onchange=async()=>{
-        localStorage.setItem('bcCfgSystem',sysSel.value);
-        if(cfgScope()==='game')await loadGamesForScope();
-        await loadSchema();
-      };
+    await ensureSystems();
+    const savedScope=localStorage.getItem('bcCfgScope');
+    if(savedScope){
+      const radio=document.querySelector(`input[name="cfgScope"][value="${savedScope}"]`);
+      if(radio&&!radio.checked){radio.checked=true;
+        $('#cfgSysWrap').style.display=savedScope?'block':'none';
+        $('#cfgGameWrap').style.display=savedScope==='game'?'block':'none';
+        if(savedScope==='game'&&!$('#cfgGame').options.length)await loadGamesForScope();
+      }
     }
     const gameSel=$('#cfgGame');
     if(gameSel&&!gameSel.dataset.wired){gameSel.dataset.wired='1';gameSel.onchange=()=>loadSchema();}
@@ -1532,9 +1559,12 @@ if(savedPlatform)$('#upPlatform').value=savedPlatform;
 syncPsnAvailability();
 
 document.querySelectorAll('input[name="cfgScope"]').forEach(r=>r.onchange=async()=>{
+  if(!r.checked)return;                  // only the newly selected radio acts
   const scope=cfgScope();
+  localStorage.setItem('bcCfgScope',scope);
   $('#cfgSysWrap').style.display=scope?'block':'none';
   $('#cfgGameWrap').style.display=scope==='game'?'block':'none';
+  if(scope&&!$('#cfgSystem').options.length)await ensureSystems();
   if(scope==='game'&&!$('#cfgGame').options.length)await loadGamesForScope();
   await loadSchema();
 });
