@@ -1,0 +1,2 @@
+[batocera_launch.emulators]
+lichii = lichii_launch.lichii:Lichii

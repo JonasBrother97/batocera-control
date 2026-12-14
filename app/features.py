@@ -64,9 +64,9 @@ def _collect(el: ET.Element, shared: dict[str, dict]) -> list[dict]:
     return out
 
 
-def parse_features(xml_text: str) -> dict:
+def parse_features(xml_text: str, base_shared: dict[str, dict] | None = None) -> dict:
     root = ET.fromstring(xml_text)  # nosec B314 - es_features.cfg from the box
-    shared: dict[str, dict] = {}
+    shared: dict[str, dict] = dict(base_shared or {})
     shared_el = root.find("sharedFeatures")
     if shared_el is not None:
         for el in shared_el.findall("feature"):
@@ -124,6 +124,33 @@ def parse_features(xml_text: str) -> dict:
         "emu_blocks": emu_blocks,
         "emulators": [n for n in emulator_names if n],
     }
+
+
+def merge_schema(base: dict, extra: dict) -> dict:
+    """Merge a system-specific es_features_<system>.cfg into the base schema."""
+    import copy
+
+    out = copy.deepcopy(base)
+
+    def add_unique(target: list[dict], feats: list[dict]) -> None:
+        seen = {f.get("key") for f in target}
+        for feat in feats:
+            if feat.get("key") not in seen:
+                target.append(copy.deepcopy(feat))
+                seen.add(feat.get("key"))
+
+    for system_name, feats in (extra.get("systems") or {}).items():
+        add_unique(out.setdefault("systems", {}).setdefault(system_name, []), feats)
+    for name, block in (extra.get("emu_blocks") or {}).items():
+        target = out.setdefault("emu_blocks", {}).setdefault(name, {"own": [], "systems": {}})
+        add_unique(target.setdefault("own", []), block.get("own", []))
+        for system_name, feats in (block.get("systems") or {}).items():
+            add_unique(target.setdefault("systems", {}).setdefault(system_name, []), feats)
+    emulators = out.setdefault("emulators", [])
+    for name in extra.get("emulators") or []:
+        if name not in emulators:
+            emulators.append(name)
+    return out
 
 
 def parse_systems_cfg(xml_text: str) -> dict[str, list[str]]:

@@ -493,6 +493,47 @@ def _dynamic_options(preset: str) -> list[dict]:
     return []
 
 
+def _merge_user_system_schema(schema: dict, system: str) -> dict:
+    """Merge user es_features_<system>.cfg and es_systems_<system>.cfg (e.g. Lichii/switch2)."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", system or ""):
+        return schema
+    cfg_dir = paths.get("system") + "/configs/emulationstation"
+    merged = schema
+    rc, out, _ = ssh(
+        f"base64 -w0 {_shell_quote(cfg_dir + '/es_features_' + system + '.cfg')} 2>/dev/null",
+        timeout=60,
+    )
+    if rc == 0 and out.strip():
+        try:
+            xml_text = base64.b64decode(out.strip()).decode("utf-8", "replace")
+            extra = features_mod.parse_features(xml_text, base_shared=schema.get("shared", {}))
+            merged = features_mod.merge_schema(schema, extra)
+        except Exception:
+            return schema
+    rc2, out2, _ = ssh(
+        f"base64 -w0 {_shell_quote(cfg_dir + '/es_systems_' + system + '.cfg')} 2>/dev/null",
+        timeout=60,
+    )
+    if rc2 == 0 and out2.strip():
+        try:
+            mapping = features_mod.parse_systems_cfg(
+                base64.b64decode(out2.strip()).decode("utf-8", "replace")
+            )
+            if merged is schema:
+                import copy
+
+                merged = copy.deepcopy(schema)
+            target = merged.setdefault("system_emulators", {})
+            for sys_name, emulators in mapping.items():
+                bucket = target.setdefault(sys_name, [])
+                for emu in emulators:
+                    if emu not in bucket:
+                        bucket.append(emu)
+        except Exception:
+            pass
+    return merged
+
+
 @app.get("/api/config/schema")
 def config_schema(system: str = "", game: str = ""):
     schema = _features_schema()
@@ -512,6 +553,8 @@ def config_schema(system: str = "", game: str = ""):
             "dynamic": {},
         }
 
+    if system:
+        schema = _merge_user_system_schema(schema, system)
     feats = (
         schema["global"]
         if not system
@@ -2547,13 +2590,42 @@ def _install_lichii_theme_assets() -> None:
             raise HTTPException(502, f"failed to install theme asset {name}: {(err or out).strip()[-200:]}")
 
 
+def _install_lichii_launch_assets() -> None:
+    assets = Path(__file__).resolve().parent / "assets" / "lichii"
+    system = paths.get("system")
+    files = {
+        "launch/run.py": system + "/lichii/launch/run.py",
+        "launch/lichii_launch/__init__.py": system + "/lichii/launch/lichii_launch/__init__.py",
+        "launch/lichii_launch/lichii.py": system + "/lichii/launch/lichii_launch/lichii.py",
+        "launch/lichii_launch-1.0.dist-info/METADATA": (
+            system + "/lichii/launch/lichii_launch-1.0.dist-info/METADATA"
+        ),
+        "launch/lichii_launch-1.0.dist-info/entry_points.txt": (
+            system + "/lichii/launch/lichii_launch-1.0.dist-info/entry_points.txt"
+        ),
+        "es_features_switch2.cfg": system + "/configs/emulationstation/es_features_switch2.cfg",
+    }
+    for rel, remote in files.items():
+        local = assets / rel
+        if not local.is_file():
+            continue
+        content = local.read_text()
+        rc, current, _ = ssh(f"cat {_shell_quote(remote)} 2>/dev/null", timeout=20)
+        if rc == 0 and current == content:
+            continue
+        _write_remote_text(remote, content, os.path.join(tempfile.gettempdir(), local.name + ".new"))
+    ssh(f"chmod 755 {_shell_quote(system + '/lichii/launch/run.py')} && echo OK", timeout=20)
+
+
 def _write_lichii_system_entry(hotkey_exit: bool = True) -> None:
     from xml.sax.saxutils import escape
 
     _install_lichii_theme_assets()
+    _install_lichii_launch_assets()
     system = paths.get("system")
     roms = paths.get("roms")
     launcher = system + "/lichii/launch/lichii-run.sh"
+    plugin_run = system + "/lichii/launch/run.py"
     appimage = system + "/lichii/appimages/lichii-linux-x86_64-pgo.AppImage"
     stop_script = system + "/lichii/stop-lichii.sh"
     hotkey_script = system + "/lichii/hotkey-context.py"
@@ -2696,9 +2768,16 @@ def _write_lichii_system_entry(hotkey_exit: bool = True) -> None:
 \t\t<hardware>console</hardware>
 \t\t<path>{escape(roms_dir)}</path>
 \t\t<extension>.nup .NUP .nsp .NSP .xci .XCI .xcz .XCZ .nsz .NSZ</extension>
-\t\t<command>{escape(launcher)} %ROM%</command>
+\t\t<command>python {escape(plugin_run)} %CONTROLLERSCONFIG% -gameinfoxml %GAMEINFOXML% -system %SYSTEM% -rom %ROM% -emulator %EMULATOR% -systemname %SYSTEMNAME%</command>
 \t\t<platform>switch</platform>
 \t\t<theme>switch2</theme>
+\t\t<emulators>
+\t\t\t<emulator name="lichii">
+\t\t\t\t<cores>
+\t\t\t\t\t<core default="true">lichii</core>
+\t\t\t\t</cores>
+\t\t\t</emulator>
+\t\t</emulators>
 \t</system>
 </systemList>
 """
