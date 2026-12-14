@@ -1184,7 +1184,7 @@ def clonehero_install(body: CloneInstallIn):
         raise HTTPException(400, "download URL must be https")
     pinned = recipe["sha1"] if url == recipe["url"] else ""
     script = f"""
-mkdir -p /userdata/roms/ports/CloneHero /userdata/system/.clonehero/Songs
+mkdir -p /userdata/roms/ports/CloneHero/Songs /userdata/system/.clonehero
 cd /tmp && rm -f clonehero-linux.tar
 curl -fsSL -o clonehero-linux.tar {_shell_quote(url)} || wget -q -O clonehero-linux.tar {_shell_quote(url)}
 """
@@ -1203,7 +1203,8 @@ unclutter-remote -s
 unclutter-remote -h
 EOS
 chmod +x /userdata/roms/ports/CloneHero.sh
-ln -sfn /userdata/system/.clonehero/Songs /userdata/roms/ports/CloneHero/Songs
+rmdir /userdata/system/.clonehero/Songs 2>/dev/null || true
+ln -sfn /userdata/roms/ports/CloneHero/Songs /userdata/system/.clonehero/Songs
 test -x /userdata/roms/ports/CloneHero/Standalone/clonehero && echo BINARY_OK
 echo "ACTUAL_SHA1=$(sha1sum clonehero-linux.tar | cut -d' ' -f1)"
 ldd /userdata/roms/ports/CloneHero/Standalone/clonehero 2>/dev/null | grep "not found" || echo LIBS_OK
@@ -1300,6 +1301,37 @@ def store_action(body: StoreActionIn):
         raise HTTPException(502, f"batocera-store {action} failed: {combined[-400:]}")
     return {"ok": True, "message": f"batocera-store {action} {pkg}".strip(),
             "output_tail": combined[-800:]}
+
+
+@app.get("/api/extras/verify")
+def extras_verify():
+    """Post-upgrade health check: files in userdata survive the base swap,
+    but binaries can break on new system libs and pacman packages may want
+    a `batocera-store update` against the new base."""
+    recipe = extras_mod.CLONEHERO_RECIPE
+    rc, _, _ = ssh("echo OK", timeout=15)
+    if rc != 0:
+        return {"reachable": False,
+                "checks": [{"label": "SSH to Batocera", "ok": False,
+                            "detail": "box unreachable"}]}
+    checks = []
+
+    def run(label: str, cmd: str) -> None:
+        rc2, out2, err2 = ssh(cmd, timeout=60)
+        detail = (out2 + err2).strip()
+        checks.append({"label": label, "ok": rc2 == 0 and "MISSING" not in detail,
+                       "detail": detail[-200:]})
+
+    run("Clone Hero binary", f"test -x {recipe['binary']} && echo OK")
+    run("Clone Hero launcher", f"test -f {recipe['launcher']} && echo OK")
+    run("Clone Hero shared libraries",
+        f"ldd {recipe['binary']} 2>/dev/null | grep 'not found' && echo MISSING || echo OK")
+    run("Songs folder (Talos via roms/ports)",
+        f"test -d /userdata/roms/ports/CloneHero/Songs && echo OK")
+    run("Pacman database", "pacman -Q >/dev/null 2>&1 && echo OK")
+    latest = store.latest_extra("clonehero")
+    return {"reachable": True, "checks": checks,
+            "ledger_status": (latest or {}).get("status")}
 
 
 # --------------------------------------------------------------- static
