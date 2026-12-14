@@ -2193,6 +2193,202 @@ def logs(name: str, lines: int = 120):
     return {"log": out[-20000:]}
 
 
+# --------------------------------------------------------------- Lichii (Switch 2) folders
+_LICHII_BUILTIN_DIRS = ("SDMC", "UserNAND", "SysNAND")
+
+
+def _lichii_paths() -> dict[str, str]:
+    system = paths.get("system")
+    return {
+        "config": system + "/.config/lichii/qt-config.ini",
+        "config_alt": system + "/configs/lichii/qt-config.ini",
+        "data": system + "/.local/share/lichii",
+        "state": system + "/.local/share/lichii.migration",
+        "keys_src": "/userdata/bios/switch/keys",
+        "firmware_src": "/userdata/bios/switch/firmware",
+    }
+
+
+def _lichii_active_config(paths_map: dict[str, str]) -> str:
+    for key in ("config", "config_alt"):
+        candidate = paths_map[key]
+        rc, out, _ = ssh(f"test -f {_shell_quote(candidate)} && echo YES", timeout=20)
+        if rc == 0 and "YES" in out:
+            return candidate
+    return paths_map["config"]
+
+
+def _lichii_parse_dirs(text: str) -> list[str]:
+    section = ""
+    entries: dict[int, str] = {}
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1]
+            continue
+        if section != "Paths" or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        m = re.fullmatch(r"gamedirs\\(\d+)\\path", key.strip())
+        if m:
+            entries[int(m.group(1))] = value.strip().strip('"')
+    return [entries[i] for i in sorted(entries) if entries[i]]
+
+
+def _lichii_set_dirs(text: str, user_dirs: list[str]) -> str:
+    existing = _lichii_parse_dirs(text)
+    builtins = [d for d in existing if d in _LICHII_BUILTIN_DIRS]
+    for b in _LICHII_BUILTIN_DIRS:
+        if b not in builtins:
+            builtins.append(b)
+    all_dirs = []
+    for d in builtins + user_dirs:
+        if d not in all_dirs:
+            all_dirs.append(d)
+    block = [f"gamedirs\\size={len(all_dirs)}"]
+    for idx, path in enumerate(all_dirs, 1):
+        deep = "false" if path in _LICHII_BUILTIN_DIRS else "true"
+        block += [
+            f"gamedirs\\{idx}\\path={path}",
+            f"gamedirs\\{idx}\\deep_scan\\default=true",
+            f"gamedirs\\{idx}\\deep_scan={deep}",
+            f"gamedirs\\{idx}\\expanded\\default=true",
+            f"gamedirs\\{idx}\\expanded=true",
+        ]
+    lines = (text or "").splitlines()
+    sec_start = next((i for i, ln in enumerate(lines) if ln.strip() == "[Paths]"), None)
+    if sec_start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append("[Paths]")
+        sec_start = len(lines) - 1
+    sec_end = next(
+        (i for i in range(sec_start + 1, len(lines)) if lines[i].strip().startswith("[")),
+        len(lines),
+    )
+    keep = [ln for ln in lines[sec_start + 1 : sec_end] if not ln.strip().startswith("gamedirs\\")]
+    lines[sec_start + 1 : sec_end] = keep + block
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _write_remote_text(path: str, content: str, remote_tmp: str) -> str:
+    tmp_local = DATA_DIR / "tmp" / Path(remote_tmp).name
+    tmp_local.parent.mkdir(parents=True, exist_ok=True)
+    tmp_local.write_text(content)
+    backup = f"{path}.bak.{_backup_suffix()}"
+    ssh_exec.scp_upload(conn, tmp_local, remote_tmp, timeout=60)
+    rc, out, err = ssh(
+        f"mkdir -p {_shell_quote(os.path.dirname(path))} && "
+        f"(test -f {_shell_quote(path)} && cp -a {_shell_quote(path)} {_shell_quote(backup)} || true) && "
+        f"cp {_shell_quote(remote_tmp)} {_shell_quote(path)} && rm -f {_shell_quote(remote_tmp)} && echo OK",
+        timeout=60,
+    )
+    try:
+        tmp_local.unlink()
+    except OSError:
+        pass
+    if rc != 0 or "OK" not in out:
+        raise HTTPException(502, f"failed to write {path}: {(err or out).strip()[-300:]}")
+    return backup
+
+
+def _lichii_payload(paths_map: dict[str, str]) -> dict:
+    path = _lichii_active_config(paths_map)
+    rc, out, _ = ssh(f"test -f {_shell_quote(path)} && cat {_shell_quote(path)}", timeout=30)
+    text = out if rc == 0 else ""
+    all_dirs = _lichii_parse_dirs(text)
+    user_dirs = [d for d in all_dirs if d not in _LICHII_BUILTIN_DIRS]
+    return {
+        "config_path": path,
+        "config_exists": rc == 0,
+        "game_dirs": user_dirs,
+        "data_dir": paths_map["data"],
+        "keys_linked": _remote_truth(f"test -L {_shell_quote(paths_map['data'] + '/keys')} && echo YES"),
+        "firmware_linked": _remote_truth(
+            f"test -L {_shell_quote(paths_map['data'] + '/nand/system/Contents/registered')} && echo YES"
+        ),
+        "skip_import_wizard": _remote_truth(
+            f"test -f {_shell_quote(paths_map['state'] + '/fresh')} && echo YES"
+        ),
+    }
+
+
+def _remote_truth(script: str) -> bool:
+    rc, out, _ = ssh(script, timeout=20)
+    return rc == 0 and "YES" in out
+
+
+class LichiiFoldersIn(BaseModel):
+    game_dirs: list[str] = []
+    create_dirs: bool = True
+    link_switch_files: bool = True
+    skip_import_wizard: bool = False
+
+
+@app.get("/api/extras/lichii/config")
+def lichii_config_get():
+    return _lichii_payload(_lichii_paths())
+
+
+@app.post("/api/extras/lichii/config")
+def lichii_config_set(body: LichiiFoldersIn):
+    paths_map = _lichii_paths()
+    userdata = paths.get("userdata")
+    dirs: list[str] = []
+    for raw in body.game_dirs:
+        d = (raw or "").strip()
+        if not d:
+            continue
+        if (
+            not d.startswith("/")
+            or ".." in d.split("/")
+            or "\n" in d
+            or "\r" in d
+            or not d.startswith((userdata, "/mnt/", "/media/"))
+        ):
+            raise HTTPException(400, f"invalid game directory: {d}")
+        if d in _LICHII_BUILTIN_DIRS:
+            raise HTTPException(400, f"reserved Lichii directory name: {d}")
+        if d not in dirs:
+            dirs.append(d)
+    if body.create_dirs and dirs:
+        quoted = " ".join(_shell_quote(d) for d in dirs)
+        ssh(f"mkdir -p {quoted}", timeout=30)
+    data_dir = paths_map["data"]
+    if body.link_switch_files:
+        keys = paths_map["keys_src"]
+        fw = paths_map["firmware_src"]
+        ssh(
+            f"mkdir -p {_shell_quote(data_dir + '/nand/system/Contents')} && "
+            f"(test -d {_shell_quote(keys)} && "
+            f"{{ [ -e {_shell_quote(data_dir + '/keys')} ] || [ -L {_shell_quote(data_dir + '/keys')} ] || "
+            f"ln -s {_shell_quote(keys)} {_shell_quote(data_dir + '/keys')}; }}) ; "
+            f"(test -d {_shell_quote(fw)} && "
+            f"{{ [ -e {_shell_quote(data_dir + '/nand/system/Contents/registered')} ] || "
+            f"[ -L {_shell_quote(data_dir + '/nand/system/Contents/registered')} ] || "
+            f"ln -s {_shell_quote(fw)} {_shell_quote(data_dir + '/nand/system/Contents/registered')}; }}) ; "
+            "echo OK",
+            timeout=30,
+        )
+    if body.skip_import_wizard:
+        ssh(
+            f"mkdir -p {_shell_quote(paths_map['state'])} && "
+            f"(test -e {_shell_quote(paths_map['state'] + '/pending')} || "
+            f"test -e {_shell_quote(paths_map['state'] + '/journal')} || "
+            f"test -e {_shell_quote(paths_map['state'] + '/complete')} || "
+            f"printf '1\\n' > {_shell_quote(paths_map['state'] + '/fresh')}) ; echo OK",
+            timeout=30,
+        )
+    cfg_path = _lichii_active_config(paths_map)
+    rc, out, _ = ssh(f"test -f {_shell_quote(cfg_path)} && cat {_shell_quote(cfg_path)}", timeout=30)
+    text = out if rc == 0 else ""
+    new_text = _lichii_set_dirs(text, dirs)
+    _write_remote_text(cfg_path, new_text, "/tmp/lichii-qt-config.ini.new")
+    _event("extras", f"lichii folders updated: {', '.join(dirs) or 'none'}")
+    payload = _lichii_payload(paths_map)
+    return {"ok": True, "message": "Lichii folders saved", **payload}
+
+
 # --------------------------------------------------------------- extras (ports recipes + pacman store)
 @app.get("/api/extras/catalog")
 def extras_catalog():
