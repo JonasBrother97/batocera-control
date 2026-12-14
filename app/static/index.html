@@ -254,9 +254,14 @@
       <h3 data-i18n="cfg.perSystem">Per-system override</h3>
       <div class="row">
         <div><label data-i18n="cfg.system">System</label><select id="ovSystem"></select></div>
-        <div><label data-i18n="cfg.option">Option</label><input id="ovKey" placeholder="core, emulator, ratio, rewind…"></div>
-        <div><label data-i18n="common.value">Value</label><input id="ovVal" placeholder="e.g. snes9x_next / 16/9 / 1"></div>
       </div>
+      <div id="ovCurrent" style="margin-top:8px"></div>
+      <div class="row">
+        <div><label data-i18n="cfg.addOption">Add / change option</label><input id="ovKey" list="ovOptions" placeholder="core, emulator, ratio, rewind…"></div>
+        <div><label data-i18n="common.value">Value</label><input id="ovVal" list="ovValues" placeholder="e.g. snes9x_next / 16/9 / 1"></div>
+      </div>
+      <datalist id="ovOptions"></datalist>
+      <datalist id="ovValues"></datalist>
       <h3 data-i18n="cfg.anyKey">Arbitrary key (allowlist)</h3>
       <div class="row">
         <div><label data-i18n="cfg.key">Key</label><input id="anyKey" placeholder="global.shaderset"></div>
@@ -498,7 +503,7 @@ en:{
   "audio.title":"Audio","audio.device":"Device","audio.volume":"Startup volume (0-100, applied at boot)","audio.apply":"Apply audio","audio.applied":"Audio applied: ","audio.invalidVol":"Enter a volume between 0 and 100","audio.liveOk":"live volume applied","audio.liveFail":"saved for next boot (live set failed)",
   "logs.title":"Logs","logs.file":"File","logs.read":"Read log",
   "cfg.title":"Configuration","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
-  "cfg.perSystem":"Per-system override","cfg.system":"System","cfg.option":"Option","cfg.anyKey":"Arbitrary key (allowlist)","cfg.key":"Key","cfg.valueRemove":"Value (empty = remove)",
+  "cfg.perSystem":"Per-system override","cfg.addOption":"Add / change option","cfg.noOverrides":"No per-system overrides set for this system yet","cfg.system":"System","cfg.option":"Option","cfg.anyKey":"Arbitrary key (allowlist)","cfg.key":"Key","cfg.valueRemove":"Value (empty = remove)",
   "cfg.save":"Save changes","cfg.allKeys":"View all active keys (redacted)","cfg.backups":"batocera.conf backups","cfg.none":"no backups yet (created on every save)",
   "cfg.restore":"Restore","cfg.confirmRestore":"Restore {path}? The current file becomes a new backup first.","cfg.applied":"Applied. Backup: ","cfg.noEffective":"No effective changes.","cfg.nothing":"Nothing changed.",
   "cfg.k.language":"Language (e.g. pt_BR)","cfg.k.timezone":"Timezone","cfg.k.ratio":"Ratio (auto, 16/9…)","cfg.k.integer":"Integer scaling","cfg.k.smooth":"Smoothing (bilinear)",
@@ -546,7 +551,7 @@ pt:{
   "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume ao iniciar (0-100, aplicado no boot)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ","audio.invalidVol":"Informe um volume entre 0 e 100","audio.liveOk":"volume aplicado na hora","audio.liveFail":"salvo pro próximo boot (aplicar ao vivo falhou)",
   "logs.title":"Logs","logs.file":"Arquivo","logs.read":"Ler log",
   "cfg.title":"Configuração","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
-  "cfg.perSystem":"Override por sistema","cfg.system":"Sistema","cfg.option":"Opção","cfg.anyKey":"Chave arbitrária (allowlist)","cfg.key":"Chave","cfg.valueRemove":"Valor (vazio = remover)",
+  "cfg.perSystem":"Override por sistema","cfg.addOption":"Adicionar / mudar opção","cfg.noOverrides":"Nenhuma configuração por sistema definida ainda","cfg.system":"Sistema","cfg.option":"Opção","cfg.anyKey":"Chave arbitrária (allowlist)","cfg.key":"Chave","cfg.valueRemove":"Valor (vazio = remover)",
   "cfg.save":"Salvar alterações","cfg.allKeys":"Ver todas as chaves ativas (redigidas)","cfg.backups":"Backups do batocera.conf","cfg.none":"nenhum backup ainda (criados a cada gravação)",
   "cfg.restore":"Restaurar","cfg.confirmRestore":"Restaurar {path}? O atual vira um novo backup antes.","cfg.applied":"Aplicado. Backup: ","cfg.noEffective":"Sem mudanças efetivas.","cfg.nothing":"Nada alterado.",
   "cfg.k.language":"Idioma (ex.: pt_BR)","cfg.k.timezone":"Fuso horário","cfg.k.ratio":"Proporção (auto, 16/9…)","cfg.k.integer":"Escala inteira","cfg.k.smooth":"Suavização (bilinear)",
@@ -743,6 +748,18 @@ const COMMON=[
   ['audio.bgmusic','cfg.k.bgmusic','bool'],['splash.screen.enabled','cfg.k.splash','bool'],
 ];
 let cfgValues={};
+const OV_OPTIONS=['core','emulator','ratio','videomode','shaderset','bezel','integerscale','smooth','rewind','autosave','incrementalsavestates','hud','netplay'];
+const OV_VALUE_SUGGESTIONS={ratio:['auto','16/9','4/3','3/2','16/10','21/9'],shaderset:['none','default','scanlines','zfast','retro','enhanced','flatten-glow','curvature'],hud:['none','perf','game','custom'],integerscale:['1','0'],smooth:['1','0'],rewind:['1','0'],autosave:['1','0'],incrementalsavestates:['1','0'],bezel:['default','none'],netplay:['1','0']};
+function renderOvCurrent(){
+  const sys=$('#ovSystem').value;
+  $('#ovOptions').innerHTML=OV_OPTIONS.map(o=>`<option value="${o}">`).join('');
+  const entries=Object.entries(cfgValues).filter(([k,v])=>k.startsWith(sys+'.')&&!v.secret);
+  $('#ovCurrent').innerHTML=entries.length?'<div class="grid">'+entries.map(([k,v])=>{
+    const opt=k.slice(sys.length+1);
+    return `<div class="cfgField" data-search="${esc((opt+' '+k).toLowerCase())}"><label>${esc(opt)} <span class="dim">${esc(k)}</span></label><input data-ov="${esc(k)}" value="${esc(v.value)}"></div>`;
+  }).join('')+'</div>':'<span class="dim">'+esc(t('cfg.noOverrides'))+'</span>';
+  applyCfgFilter();
+}
 async function loadConfig(){
   try{
     const c=await api('/api/config');cfgValues=c.values;
@@ -760,7 +777,10 @@ async function loadConfig(){
       ?'<table><tr><th>'+esc(t('cfg.backups'))+'</th><th></th></tr>'+b.backups.map(x=>`<tr><td>${esc(x)}</td><td><button class="btn secondary" style="margin:0;padding:4px 10px" onclick="rollbackCfg('${esc(x)}')">${esc(t('cfg.restore'))}</button></td></tr>`).join('')+'</table>'
       :'<span class="dim">'+esc(t('cfg.none'))+'</span>';
     const s=await api('/api/systems');
-    $('#ovSystem').innerHTML=s.systems.map(x=>`<option>${esc(x.system)}</option>`).join('');
+    const withGames=s.systems.filter(x=>x.count>0);
+    $('#ovSystem').innerHTML=withGames.map(x=>`<option>${esc(x.system)}</option>`).join('');
+    $('#ovSystem').onchange=renderOvCurrent;
+    renderOvCurrent();
   }catch(e){toast(e.message,'err');}
 }
 window.rollbackCfg=async path=>{
@@ -774,6 +794,10 @@ $('#btnCfgSave').onclick=async()=>{
     const k=el.dataset.cfg, cur=cfgValues[k]?.value??'';
     const v=el.type==='checkbox'?(el.checked?'1':'0'):el.value;
     if(String(v)!==String(cur))changes[k]=v;
+  });
+  document.querySelectorAll('[data-ov]').forEach(el=>{
+    const k=el.dataset.ov, cur=cfgValues[k]?.value??'';
+    if(String(el.value)!==String(cur))changes[k]=el.value;
   });
   const ovk=$('#ovKey').value.trim();
   if(ovk)changes[$('#ovSystem').value+'.'+ovk]=$('#ovVal').value;
@@ -1247,12 +1271,17 @@ $('#gameSearch').addEventListener('input',e=>{
     }catch(err){box.innerHTML='<span class="status-bad">'+esc(err.message)+'</span>';}
   },300);
 });
-$('#cfgFilter').addEventListener('input',e=>{
-  const q=e.target.value.toLowerCase();
+function applyCfgFilter(){
+  const q=($('#cfgFilter')?.value||'').toLowerCase();
   document.querySelectorAll('.cfgField').forEach(el=>{el.style.display=!q||el.dataset.search.includes(q)?'':'none';});
   const raw=$('#cfgRaw');
   if(raw.dataset.full)raw.textContent=!q?raw.dataset.full
     :raw.dataset.full.split('\n').filter(l=>l.toLowerCase().includes(q)).join('\n');
+}
+$('#cfgFilter').addEventListener('input',applyCfgFilter);
+$('#ovKey').addEventListener('input',e=>{
+  const sugg=OV_VALUE_SUGGESTIONS[e.target.value.trim().toLowerCase()]||[];
+  $('#ovValues').innerHTML=sugg.map(v=>`<option value="${v}">`).join('');
 });
 $('#histFilter').addEventListener('input',e=>{
   const q=e.target.value.toLowerCase();
