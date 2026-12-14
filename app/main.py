@@ -157,6 +157,8 @@ def save_settings() -> None:
 
 
 load_settings()
+if conn.auth == "key":
+    threading.Thread(target=ssh_exec.warm_up, args=(conn,), daemon=True).start()
 log.info(
     "service starting",
     extra={

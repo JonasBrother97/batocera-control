@@ -11,14 +11,18 @@ Auth modes:
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
 DATA_DIR = Path(os.environ.get("BATOCERA_CONTROL_DATA", "/data"))
 SSH_DIR = DATA_DIR / "ssh"
 TMP_DIR = DATA_DIR / "tmp"
+MUX_DIR = Path("/tmp/batocera-control-mux")
+MUX_LOCK = threading.Lock()
 
 # Labwc (Wayland compositor) session on Batocera 44: socket at /run/wayland-0.
 LABWC_ENV = "WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run"
@@ -49,7 +53,26 @@ def ensure_keypair() -> tuple[Path, Path]:
     return priv, pub
 
 
-def _base_ssh_args(conn: Connection, password: bool) -> tuple[list[str], dict]:
+def _control_path(conn: Connection) -> str:
+    ident = f"{conn.user}@{conn.host}:{conn.port}".encode()
+    return str(MUX_DIR / f"{hashlib.sha256(ident).hexdigest()[:16]}.sock")
+
+
+def _mux_args(conn: Connection) -> list[str]:
+    # Dropbear on the box delays its banner ~5 s for pod IPs (mDNS reverse
+    # lookup). Reusing one authenticated connection keeps later commands fast.
+    return [
+        "-o",
+        "ControlMaster=auto",
+        "-o",
+        f"ControlPath={_control_path(conn)}",
+        "-o",
+        "ControlPersist=1h",
+    ]
+
+
+def _key_args(conn: Connection) -> tuple[list[str], dict]:
+    priv, _ = ensure_keypair()
     args = [
         "ssh",
         "-p",
@@ -60,9 +83,53 @@ def _base_ssh_args(conn: Connection, password: bool) -> tuple[list[str], dict]:
         f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
         "-o",
         "ConnectTimeout=10",
+        "-i",
+        str(priv),
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "BatchMode=yes",
     ]
+    return args, dict(os.environ)
+
+
+def _ensure_master(conn: Connection) -> None:
+    if conn.auth != "key" or not conn.host:
+        return
+    MUX_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = Path(_control_path(conn))
+    if path.exists():
+        return
+    with MUX_LOCK:
+        if path.exists():
+            return
+        args, env = _key_args(conn)
+        args += _mux_args(conn) + [f"{conn.user}@{conn.host}", "true"]
+        try:
+            subprocess.run(args, capture_output=True, text=True, timeout=20, env=env)
+        except Exception:
+            pass
+
+
+def warm_up(conn: Connection) -> None:
+    """Open the shared key connection in the background at startup."""
+    _ensure_master(conn)
+
+
+def _base_ssh_args(conn: Connection, password: bool) -> tuple[list[str], dict]:
     env = dict(os.environ)
     if password:
+        args = [
+            "ssh",
+            "-p",
+            str(conn.port),
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+            "-o",
+            "ConnectTimeout=10",
+        ]
         TMP_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
         askpass = TMP_DIR / "askpass.sh"
         askpass.write_text("#!/bin/sh\nprintf '%s' \"$BATOCERA_SSH_PASSWORD\"\n")
@@ -78,9 +145,10 @@ def _base_ssh_args(conn: Connection, password: bool) -> tuple[list[str], dict]:
             "-o",
             "PubkeyAuthentication=no",
         ]
-    else:
-        priv, _ = ensure_keypair()
-        args += ["-i", str(priv), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"]
+        return args, env
+    _ensure_master(conn)
+    args, env = _key_args(conn)
+    args += _mux_args(conn)
     return args, env
 
 
@@ -93,23 +161,29 @@ def run(conn: Connection, remote_cmd: str, timeout: int = 60, password: bool = F
 
 def scp_upload(conn: Connection, local: Path, remote: str, timeout: int = 1800) -> None:
     priv, _ = ensure_keypair()
-    args = [
-        "scp",
-        "-P",
-        str(conn.port),
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-        "-o",
-        f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
-        "-i",
-        str(priv),
-        "-o",
-        "IdentitiesOnly=yes",
-        str(local),
-        f"{conn.user}@{conn.host}:{remote}",
-    ]
+    _ensure_master(conn)
+    args = (
+        [
+            "scp",
+            "-P",
+            str(conn.port),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+            "-i",
+            str(priv),
+            "-o",
+            "IdentitiesOnly=yes",
+        ]
+        + _mux_args(conn)
+        + [
+            str(local),
+            f"{conn.user}@{conn.host}:{remote}",
+        ]
+    )
     proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(f"scp failed: {proc.stderr.strip()[-500:]}")
@@ -118,23 +192,29 @@ def scp_upload(conn: Connection, local: Path, remote: str, timeout: int = 1800) 
 def scp_download(conn: Connection, remote: str, local: Path, timeout: int = 1800) -> None:
     priv, _ = ensure_keypair()
     local.parent.mkdir(parents=True, exist_ok=True)
-    args = [
-        "scp",
-        "-P",
-        str(conn.port),
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-        "-o",
-        f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
-        "-i",
-        str(priv),
-        "-o",
-        "IdentitiesOnly=yes",
-        f"{conn.user}@{conn.host}:{remote}",
-        str(local),
-    ]
+    _ensure_master(conn)
+    args = (
+        [
+            "scp",
+            "-P",
+            str(conn.port),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            "-o",
+            f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+            "-i",
+            str(priv),
+            "-o",
+            "IdentitiesOnly=yes",
+        ]
+        + _mux_args(conn)
+        + [
+            f"{conn.user}@{conn.host}:{remote}",
+            str(local),
+        ]
+    )
     proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(f"scp download failed: {proc.stderr.strip()[-500:]}")
