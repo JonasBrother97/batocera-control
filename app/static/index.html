@@ -769,6 +769,11 @@ async function loadConn(){
 }
 $('#btnConn').onclick=()=>{$('#dlgConn').showModal();loadConn();loadSettings();};
 $('#cClose').onclick=()=>$('#dlgConn').close();
+{
+  const dlg=$('#dlgConn');let down=false;
+  dlg.addEventListener('mousedown',e=>{down=e.target===dlg;});
+  dlg.addEventListener('click',e=>{if(down&&e.target===dlg)dlg.close();down=false;});
+}
 $('#pSave').onclick=savePaths;
 $('#pReset').onclick=resetPaths;
 $('#cSave').onclick=async()=>{
