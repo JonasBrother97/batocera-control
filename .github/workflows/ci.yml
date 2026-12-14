@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@90485b7ad25ff6932f80015b8a56a6546cd816a7 # v7
         with:
-          python-version: '3.13'
+          python-version: '3.14'
       - run: 'pip install --only-binary=:all: coverage==7.17.3'
       - name: Run unit tests with coverage
         run: |
