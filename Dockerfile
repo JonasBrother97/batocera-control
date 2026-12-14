@@ -6,7 +6,10 @@ LABEL org.opencontainers.image.title="batocera-control" \
 RUN apk upgrade --no-cache && apk add --no-cache openssh openssh-keygen ca-certificates
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Install deps, then drop pip/setuptools/wheel: not needed at runtime and their
+# vendored libraries (urllib3, msgpack) show up as vulnerable packages in scans.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && python -m pip uninstall -y pip setuptools wheel
 COPY app/ ./app/
 ENV PYTHONUNBUFFERED=1 BATOCERA_CONTROL_DATA=/data APP_VERSION=${APP_VERSION}
 RUN mkdir -p /data/staging /data/ssh /data/tmp && chown -R 10001:10001 /data /app
