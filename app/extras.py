@@ -11,6 +11,8 @@ CLONEHERO_RECIPE = {
     "name": "clonehero",
     "title": "Clone Hero",
     "version": "v1.1.0.6169-final",
+    "repo": "clonehero-game/releases",
+    "asset": "Linux.x86_64-Standalone.tar",
     "url": ("https://github.com/clonehero-game/releases/releases/download/"
             "v1.1.0.6169-final/Linux.x86_64-Standalone.tar"),
     "sha1": "701467079702147b4ba8a5abba85fadd1e8c4b4f",
@@ -50,6 +52,8 @@ PRESET_APPIMAGES = [{
     "title": "Lichii",
     "launcher": "Lichii.sh",
     "version": "build-650",
+    "repo": "zortos293/Lichii",
+    "asset": "lichii-linux-x86_64-pgo.AppImage",
     "url": ("https://github.com/zortos293/Lichii/releases/download/build-650/"
             "lichii-linux-x86_64-pgo.AppImage"),
     "sha256": "ede87268687c9d6cf54fceb53c996a0babc312456bf934edcbfbbfca1a1628a9",
@@ -83,8 +87,54 @@ SONGS_PRESETS = {
 }
 
 
+def parse_github_latest(data: dict, asset_name: str | None = None) -> dict:
+    """Parse a GitHub release JSON -> {tag, asset:{name,url,sha256,size}|None}."""
+    assets = data.get("assets") or []
+    asset = None
+    for a in assets:
+        if asset_name and a.get("name") == asset_name:
+            asset = a
+            break
+    if asset is None and not asset_name and assets:
+        asset = assets[0]
+    if asset is None:
+        return {"tag": data.get("tag_name"), "asset": None}
+    digest = asset.get("digest") or ""
+    sha = digest.split(":", 1)[1] if digest.startswith("sha256:") else ""
+    return {"tag": data.get("tag_name"),
+            "asset": {"name": asset.get("name"),
+                      "url": asset.get("browser_download_url"),
+                      "sha256": sha,
+                      "size": asset.get("size") or 0}}
+
+
+_github_cache: dict[str, tuple[float, dict]] = {}
+
+
+def fetch_github_latest(repo: str, asset_name: str | None = None,
+                        max_age: int = 600) -> dict:
+    """Latest GitHub release for repo (cached 10 min; cache avoids API rate limits)."""
+    import json
+    import time
+    import urllib.request
+
+    key = f"{repo}::{asset_name or ''}"
+    now = time.time()
+    hit = _github_cache.get(key)
+    if hit and now - hit[0] < max_age:
+        return hit[1]
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/releases/latest",
+        headers={"User-Agent": "batocera-control",
+                 "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.load(r)
+    parsed = parse_github_latest(data, asset_name)
+    _github_cache[key] = (now, parsed)
+    return parsed
+
+
 def parse_pacman_q(text: str) -> list[dict]:
-    """`pacman -Q` output: one `name version` pair per line."""
     out = []
     for line in (text or "").splitlines():
         parts = line.split()

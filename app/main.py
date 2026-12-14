@@ -1169,6 +1169,15 @@ def extras_catalog():
             elif line == "SYMLINK":
                 songs_symlink = True
     latest = store.latest_extra("clonehero")
+    clone_latest = None
+    clone_update = False
+    if rc == 0 and "YES" in out:
+        try:
+            gh = extras_mod.fetch_github_latest(recipe["repo"], recipe["asset"])
+            clone_latest = gh.get("tag")
+            clone_update = bool(clone_latest and clone_latest != (latest or {}).get("version"))
+        except Exception:
+            pass
     appimages = []
     seen = set()
     for rec in store.list_extras(200):
@@ -1191,7 +1200,20 @@ def extras_catalog():
         ok = False
         rc3, out3, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=15)
         ok = rc3 == 0 and "YES" in out3
-        presets.append({**p, "installed": ok, "dest": dest})
+        latest_tag = None
+        upd = False
+        if ok:
+            try:
+                gh = extras_mod.fetch_github_latest(p["repo"], p["asset"])
+                latest_tag = gh.get("tag")
+                rec = next((r for r in store.list_extras(200)
+                            if r["kind"] == "appimage" and r["name"] == p["slug"]
+                            and r["status"] == "installed"), None)
+                upd = bool(latest_tag and latest_tag != (rec or {}).get("version"))
+            except Exception:
+                pass
+        presets.append({**p, "installed": ok, "dest": dest,
+                        "latest_version": latest_tag, "update_available": upd})
     return {
         "reachable": rc == 0,
         "recipes": [{
@@ -1203,6 +1225,7 @@ def extras_catalog():
             "songs_location": songs_location, "songs_symlink": songs_symlink,
             "ledger_version": (latest or {}).get("version"),
             "ledger_status": (latest or {}).get("status"),
+            "latest_version": clone_latest, "update_available": clone_update,
         }],
         "appimages": appimages,
         "presets": presets,
@@ -1548,6 +1571,115 @@ def appimage_uninstall(body: AppImageUninstallIn):
     store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
     store.add_event("extras", f"appimage {slug} uninstalled")
     return {"ok": True, "removed": paths}
+
+
+@app.post("/api/extras/appimage/update-preset")
+def appimage_update_preset(body: PresetInstallIn):
+    preset = next((p for p in extras_mod.PRESET_APPIMAGES if p["slug"] == body.slug), None)
+    if preset is None:
+        raise HTTPException(404, "unknown preset")
+    slug = preset["slug"]
+    filename = preset["asset"]
+    dest, _ = extras_mod.appimage_paths(slug, filename)
+    launcher = f"/userdata/roms/ports/{preset['launcher']}"
+    rc, out, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=30)
+    if rc != 0 or "YES" not in out:
+        raise HTTPException(400, "not installed — use Install first")
+    try:
+        latest = extras_mod.fetch_github_latest(preset["repo"], preset["asset"])
+    except Exception as e:
+        raise HTTPException(502, f"GitHub lookup failed: {e}")
+    asset = latest.get("asset") or {}
+    if not asset.get("url"):
+        raise HTTPException(502, "asset not found in latest GitHub release")
+    rec = next((r for r in store.list_extras(200)
+                if r["kind"] == "appimage" and r["name"] == slug
+                and r["status"] == "installed"), None)
+    old_version = (rec or {}).get("version") or preset["version"]
+    if latest.get("tag") == old_version and asset.get("sha256") == (rec or {}).get("sha256"):
+        return {"ok": True, "updated": False, "version": old_version,
+                "message": f"Already up to date ({old_version})"}
+    bak = f"{dest}.bak-{old_version}"
+    verify = ""
+    if asset.get("sha256"):
+        verify = (f'ACTUAL=$(sha256sum {_shell_quote(dest + ".new")} | cut -d" " -f1)\n'
+                  f'[ "$ACTUAL" = "{asset["sha256"]}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}\n')
+    script = f"""
+curl -fsSL -o {_shell_quote(dest + '.new')} {_shell_quote(asset['url'])} || wget -q -O {_shell_quote(dest + '.new')} {_shell_quote(asset['url'])}
+{verify}chmod +x {_shell_quote(dest + '.new')}
+mv {_shell_quote(dest)} {_shell_quote(bak)}
+mv {_shell_quote(dest + '.new')} {_shell_quote(dest)}
+test -x {_shell_quote(dest)} && echo BINARY_OK
+echo UPDATE_DONE
+"""
+    rc, out, err = ssh(script, timeout=1800)
+    combined = (out + err).strip()
+    if rc != 0 or "BINARY_OK" not in combined:
+        store.add_extra(kind="appimage", name=slug, version=latest.get("tag") or "",
+                        sha256=asset.get("sha256") or "", detail=combined[-1000:],
+                        paths=[dest, launcher, bak], status="failed")
+        raise HTTPException(502, f"update failed: {combined[-400:]}")
+    extra_id = store.add_extra(kind="appimage", name=slug, version=latest.get("tag") or "",
+                               sha256=asset.get("sha256") or "",
+                               detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak})",
+                               paths=[dest, launcher, bak], status="installed")
+    store.add_event("extras", f"preset {slug} updated {old_version} -> {latest.get('tag')}")
+    return {"ok": True, "updated": True, "id": extra_id, "from": old_version,
+            "to": latest.get("tag"),
+            "message": f"Updated {slug}: {old_version} -> {latest.get('tag')} (previous kept as .bak)"}
+
+
+@app.post("/api/extras/clonehero/update")
+def clonehero_update():
+    recipe = extras_mod.CLONEHERO_RECIPE
+    rc, out, _ = ssh(f"test -x {recipe['binary']} && echo YES", timeout=30)
+    if rc != 0 or "YES" not in out:
+        raise HTTPException(400, "Clone Hero not installed — use Install first")
+    try:
+        latest = extras_mod.fetch_github_latest(recipe["repo"], recipe["asset"])
+    except Exception as e:
+        raise HTTPException(502, f"GitHub lookup failed: {e}")
+    asset = latest.get("asset") or {}
+    if not asset.get("url"):
+        raise HTTPException(502, "Linux Standalone tar not found in latest GitHub release")
+    rec = store.latest_extra("clonehero")
+    old_version = (rec or {}).get("version") or recipe["version"]
+    if latest.get("tag") == old_version:
+        return {"ok": True, "updated": False, "version": old_version,
+                "message": f"Already up to date ({old_version})"}
+    bak_dir = f"/userdata/roms/ports/CloneHero/Standalone.bak-{old_version}"
+    verify = ""
+    if asset.get("sha256"):
+        verify = ('ACTUAL=$(sha256sum clonehero-linux.tar | cut -d" " -f1)\n'
+                  f'[ "$ACTUAL" = "{asset["sha256"]}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}\n')
+    script = f"""
+cd /tmp && rm -f clonehero-linux.tar
+curl -fsSL -o clonehero-linux.tar {_shell_quote(asset['url'])} || wget -q -O clonehero-linux.tar {_shell_quote(asset['url'])}
+{verify}mkdir -p /userdata/roms/ports/CloneHero
+mv /userdata/roms/ports/CloneHero/Standalone {_shell_quote(bak_dir)}
+tar -xf clonehero-linux.tar -C /userdata/roms/ports/CloneHero
+chmod +x /userdata/roms/ports/CloneHero/Standalone/clonehero
+test -x /userdata/roms/ports/CloneHero/Standalone/clonehero && echo BINARY_OK
+echo UPDATE_DONE
+"""
+    rc, out, err = ssh(script, timeout=1800)
+    combined = (out + err).strip()
+    if rc != 0 or "BINARY_OK" not in combined:
+        store.add_extra(kind="recipe", name="clonehero", version=latest.get("tag") or "",
+                        sha256=asset.get("sha256") or "", detail=combined[-1200:],
+                        paths=[recipe["install_dir"], recipe["launcher"], bak_dir],
+                        status="failed")
+        raise HTTPException(502, f"Clone Hero update failed: {combined[-400:]}")
+    extra_id = store.add_extra(
+        kind="recipe", name="clonehero", version=latest.get("tag") or "",
+        sha256=asset.get("sha256") or "",
+        detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak_dir})",
+        paths=[recipe["install_dir"], recipe["launcher"], bak_dir], status="installed")
+    store.add_event("extras", f"clonehero updated {old_version} -> {latest.get('tag')}")
+    return {"ok": True, "updated": True, "id": extra_id, "from": old_version,
+            "to": latest.get("tag"),
+            "message": f"Clone Hero updated: {old_version} -> {latest.get('tag')} "
+                       "(previous kept as Standalone.bak; songs untouched)"}
 
 
 @app.get("/api/extras/verify")

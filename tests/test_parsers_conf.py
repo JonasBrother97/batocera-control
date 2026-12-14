@@ -228,6 +228,20 @@ class TestExtras(unittest.TestCase):
             self.assertTrue(extras.valid_appimage_filename(p["url"]))
             self.assertEqual(len(p["sha256"]), 64)
 
+    def test_parse_github_latest(self):
+        import extras
+        data = {"tag_name": "build-650", "assets": [
+            {"name": "lichii-linux-x86_64.AppImage", "browser_download_url": "https://x/std.AppImage",
+             "digest": "sha256:aaa", "size": 1},
+            {"name": "lichii-linux-x86_64-pgo.AppImage", "browser_download_url": "https://x/pgo.AppImage",
+             "digest": "sha256:bbb", "size": 2}]}
+        got = extras.parse_github_latest(data, "lichii-linux-x86_64-pgo.AppImage")
+        self.assertEqual(got["tag"], "build-650")
+        self.assertEqual(got["asset"]["sha256"], "bbb")
+        self.assertEqual(got["asset"]["url"], "https://x/pgo.AppImage")
+        missing = extras.parse_github_latest(data, "nope.AppImage")
+        self.assertIsNone(missing["asset"])
+
     def test_valid_songs_path(self):
         import extras
         self.assertTrue(extras.valid_songs_path("/userdata/roms/ports/CloneHero/Songs"))
