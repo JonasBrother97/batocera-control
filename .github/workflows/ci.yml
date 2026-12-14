@@ -220,6 +220,7 @@ jobs:
               lines.append('No HIGH/CRITICAL vulnerabilities.\n')
           for sev, vid, pkg, inst, fixed in sorted(rows, key=lambda r: (r[2], r[1])):
               lines.append(f'- **{sev}** {vid} · {pkg} {inst} → {fixed}\n')
+              print(f'::warning title=Trivy {sev} {vid}::{pkg} {inst} -> {fixed}')
           text = ''.join(lines)
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
               out.write(text)
