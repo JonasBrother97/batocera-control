@@ -1185,6 +1185,13 @@ def extras_catalog():
         appimages.append({"name": rec["name"],
                           "installed": bool(ok and rec["status"] == "installed"),
                           "dest": dest, "launcher": launcher, "status": rec["status"]})
+    presets = []
+    for p in extras_mod.PRESET_APPIMAGES:
+        dest = extras_mod.appimage_paths(p["slug"], p["url"].rsplit("/", 1)[-1])[0]
+        ok = False
+        rc3, out3, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=15)
+        ok = rc3 == 0 and "YES" in out3
+        presets.append({**p, "installed": ok, "dest": dest})
     return {
         "reachable": rc == 0,
         "recipes": [{
@@ -1198,6 +1205,7 @@ def extras_catalog():
             "ledger_status": (latest or {}).get("status"),
         }],
         "appimages": appimages,
+        "presets": presets,
     }
 
 
@@ -1476,6 +1484,48 @@ echo INSTALL_DONE
                        "(Start > Game Settings > Refresh gamelists)."}
 
 
+class PresetInstallIn(BaseModel):
+    slug: str
+
+
+@app.post("/api/extras/appimage/install-preset")
+def appimage_install_preset(body: PresetInstallIn):
+    preset = next((p for p in extras_mod.PRESET_APPIMAGES if p["slug"] == body.slug), None)
+    if preset is None:
+        raise HTTPException(404, "unknown preset")
+    slug = preset["slug"]
+    filename = preset["url"].rsplit("/", 1)[-1]
+    dest, _ = extras_mod.appimage_paths(slug, filename)
+    launcher = f"/userdata/roms/ports/{preset['launcher']}"
+    dest_dir = f"/userdata/system/{slug}/appimages"
+    script = f"""
+mkdir -p {dest_dir}
+curl -fsSL -o {_shell_quote(dest)} {_shell_quote(preset['url'])} || wget -q -O {_shell_quote(dest)} {_shell_quote(preset['url'])}
+ACTUAL=$(sha256sum {_shell_quote(dest)} | cut -d' ' -f1)
+[ "$ACTUAL" = "{preset['sha256']}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}
+chmod +x {_shell_quote(dest)}
+cat > {_shell_quote(launcher)} <<'EOS'
+{_appimage_launcher_script(dest)}EOS
+chmod +x {_shell_quote(launcher)}
+test -x {_shell_quote(dest)} && echo BINARY_OK
+echo INSTALL_DONE
+"""
+    rc, out, err = ssh(script, timeout=1800)
+    combined = (out + err).strip()
+    if rc != 0 or "BINARY_OK" not in combined:
+        store.add_extra(kind="appimage", name=slug, version=preset["version"],
+                        sha256=preset["sha256"], detail=combined[-1000:],
+                        paths=[dest, launcher], status="failed")
+        raise HTTPException(502, f"preset install failed: {combined[-400:]}")
+    extra_id = store.add_extra(
+        kind="appimage", name=slug, version=preset["version"], sha256=preset["sha256"],
+        detail=f"preset source={preset['url']}", paths=[dest, launcher], status="installed")
+    store.add_event("extras", f"preset {slug} installed (#{extra_id})")
+    return {"ok": True, "id": extra_id, "slug": slug, "dest": dest, "launcher": launcher,
+            "message": f"{preset['title']} installed as a Port — refresh gamelists in "
+                       "EmulationStation (Start > Game Settings > Refresh gamelists)."}
+
+
 class AppImageUninstallIn(BaseModel):
     name: str
 
@@ -1522,10 +1572,11 @@ def extras_verify():
     run("Clone Hero binary", f"test -x {recipe['binary']} && echo OK")
     run("Clone Hero launcher", f"test -f {recipe['launcher']} && echo OK")
     run("Clone Hero shared libraries",
-        f"ldd {recipe['binary']} 2>/dev/null | grep 'not found' && echo MISSING || echo OK")
+        f"test -x {recipe['binary']} && {{ ldd {recipe['binary']} 2>/dev/null | grep 'not found' && echo MISSING || echo OK; }} || echo MISSING")
     run("Songs folder (Talos via roms/ports)",
         f"test -d /userdata/roms/ports/CloneHero/Songs && echo OK")
-    run("Pacman database", "pacman -Q >/dev/null 2>&1 && echo OK")
+    run("Content Downloader (batocera-store)",
+        "batocera-store list-repositories >/dev/null 2>&1 && echo OK")
     for rec in store.list_extras(200):
         if rec["kind"] != "appimage" or rec["status"] != "installed":
             continue

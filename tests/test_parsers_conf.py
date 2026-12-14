@@ -219,6 +219,15 @@ class TestExtras(unittest.TestCase):
         self.assertEqual(dest, "/userdata/system/chiaki/appimages/Chiaki.AppImage")
         self.assertEqual(launcher, "/userdata/roms/ports/chiaki.sh")
 
+    def test_preset_registry(self):
+        import extras
+        slugs = [p["slug"] for p in extras.PRESET_APPIMAGES]
+        self.assertIn("lichii", slugs)
+        for p in extras.PRESET_APPIMAGES:
+            self.assertTrue(p["url"].startswith("https://"))
+            self.assertTrue(extras.valid_appimage_filename(p["url"]))
+            self.assertEqual(len(p["sha256"]), 64)
+
     def test_valid_songs_path(self):
         import extras
         self.assertTrue(extras.valid_songs_path("/userdata/roms/ports/CloneHero/Songs"))

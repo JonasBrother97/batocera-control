@@ -395,18 +395,10 @@
       <div id="exVerifyResults" style="margin-top:8px"></div>
     </div>
     <div class="card">
-      <h2 data-i18n="ex.appTitle">Install an AppImage (own recipe)</h2>
-      <p class="dim" data-i18n="ex.appNote">Manager-owned install: the AppImage goes to /userdata/system/&lt;name&gt;/appimages/ with a Ports launcher — no third-party repos, survives Batocera upgrades. Download runs on the box, or upload the file here.</p>
-      <div class="row">
-        <div><label data-i18n="ex.appName">App name</label><input id="appName" placeholder="e.g. chiaki"></div>
-        <div style="flex:2"><label data-i18n="ex.appUrl">AppImage URL (https)</label><input id="appUrl" placeholder="https://.../Something.AppImage"></div>
-      </div>
-      <div class="row" style="align-items:center;margin-top:4px">
-        <div style="flex:0"><button class="btn" id="btnAppInstall" data-requires-box disabled data-i18n="ex.install">Install</button></div>
-        <div><label data-i18n="ex.appFile">…or upload an .AppImage file</label><input type="file" id="appFile" accept=".AppImage"></div>
-      </div>
-      <span class="dim" id="appActionStatus"></span>
-      <div id="appList" style="margin-top:10px"></div>
+      <h2 data-i18n="ex.presetTitle">Presets (own recipes)</h2>
+      <p class="dim" data-i18n="ex.presetNote">Curated AppImages installed by the manager under /userdata with a Ports launcher — no third-party repos, survives Batocera upgrades. Downloads run on the box with SHA-256 verification.</p>
+      <div id="presetList"><span class="dim">…</span></div>
+      <span class="dim" id="presetActionStatus"></span>
     </div>
     <div class="card">
       <h2 data-i18n="ex.storeTitle">Content Downloader (batocera-store)</h2>
@@ -521,7 +513,7 @@ en:{
   "smb.scanned":"{n} file(s) found on the share","smb.pickFirst":"pick a file in the browser first","smb.fetching":"fetching from SMB…",
   "hist.installs":"Update/DLC installations","hist.filter":"Filter history…","hist.events":"Events","hist.when":"When","hist.platform":"Platform","hist.file":"File","hist.status":"Status","hist.detail":"Detail","hist.type":"Type",
   "hist.none":"no installations yet","hist.rollback":"Rollback","hist.confirmRollback":"Remove the files copied by installation #{id}? Data already installed inside the emulator is not deleted.",
-  "err.network":"network failure on upload","ex.install":"Install","ex.uninstall":"Uninstall","ex.remove":"Remove","ex.refresh":"Refresh list","ex.updateAll":"Update all installed","ex.working":"working… (can take minutes)","ex.installed":"Installed","ex.notInstalled":"Not installed","ex.cloneNote":"Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.","ex.urlOverride":"Download URL (blank = official recipe URL)","ex.purgeData":"also delete songs/settings (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filter packages…","ex.installedPkgs":"Installed packages","ex.availablePkgs":"Available packages","ex.verify":"Re-verify extras (after a Batocera upgrade)","ex.showing":"showing {a} of {b} — refine the filter","ex.songsPath":"Songs folder","ex.songsApply":"Apply songs location","ex.songsLocal":"On the box (local)","ex.songsTalos":"Talos share (roms/ports)","ex.songsCurrent":"Current:","ex.songsMoved":"existing songs moved","ex.appTitle":"Install an AppImage (own recipe)","ex.appNote":"Manager-owned install: the AppImage goes to /userdata/system/<name>/appimages/ with a Ports launcher — no third-party repos, survives Batocera upgrades. Download runs on the box, or upload the file here.","ex.appName":"App name","ex.appUrl":"AppImage URL (https)","ex.appFile":"…or upload an .AppImage file","ex.officialOnly":"Official repositories only — this manager never adds third-party repos (e.g. BUA), whose apps can be lost on Batocera major upgrades. Manager-owned recipes (Clone Hero, AppImage) are the persistent path."
+  "err.network":"network failure on upload","ex.install":"Install","ex.uninstall":"Uninstall","ex.remove":"Remove","ex.refresh":"Refresh list","ex.updateAll":"Update all installed","ex.working":"working… (can take minutes)","ex.installed":"Installed","ex.notInstalled":"Not installed","ex.cloneNote":"Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.","ex.urlOverride":"Download URL (blank = official recipe URL)","ex.purgeData":"also delete songs/settings (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filter packages…","ex.installedPkgs":"Installed packages","ex.availablePkgs":"Available packages","ex.verify":"Re-verify extras (after a Batocera upgrade)","ex.showing":"showing {a} of {b} — refine the filter","ex.presetTitle":"Presets (own recipes)","ex.presetNote":"Curated AppImages installed by the manager under /userdata with a Ports launcher — no third-party repos, survives Batocera upgrades. Downloads run on the box with SHA-256 verification.","ex.songsPath":"Songs folder","ex.songsApply":"Apply songs location","ex.songsLocal":"On the box (local)","ex.songsTalos":"Talos share (roms/ports)","ex.songsCurrent":"Current:","ex.songsMoved":"existing songs moved","ex.appTitle":"Install an AppImage (own recipe)","ex.appNote":"Manager-owned install: the AppImage goes to /userdata/system/<name>/appimages/ with a Ports launcher — no third-party repos, survives Batocera upgrades. Download runs on the box, or upload the file here.","ex.appName":"App name","ex.appUrl":"AppImage URL (https)","ex.appFile":"…or upload an .AppImage file","ex.officialOnly":"Official repositories only — this manager never adds third-party repos (e.g. BUA), whose apps can be lost on Batocera major upgrades. Manager-owned recipes (Clone Hero, AppImage) are the persistent path."
 },
 pt:{
   "app.title":"🎮 Batocera Control","conn.test":"Testar SSH","conn.button":"Conexão / chave SSH",
@@ -569,7 +561,7 @@ pt:{
   "smb.scanned":"{n} arquivo(s) encontrado(s) no share","smb.pickFirst":"selecione um arquivo no navegador primeiro","smb.fetching":"buscando do SMB…",
   "hist.installs":"Instalações de update/DLC","hist.filter":"Filtrar histórico…","hist.events":"Eventos","hist.when":"Quando","hist.platform":"Plataforma","hist.file":"Arquivo","hist.status":"Status","hist.detail":"Detalhe","hist.type":"Tipo",
   "hist.none":"nenhuma instalação ainda","hist.rollback":"Rollback","hist.confirmRollback":"Remover os arquivos copiados pela instalação #{id}? Dados já instalados dentro do emulador não são apagados.",
-  "err.network":"falha de rede no upload","ex.install":"Instalar","ex.uninstall":"Desinstalar","ex.remove":"Remover","ex.refresh":"Atualizar lista","ex.updateAll":"Atualizar todos os instalados","ex.working":"trabalhando… (pode levar minutos)","ex.installed":"Instalado","ex.notInstalled":"Não instalado","ex.cloneNote":"Build Linux oficial instalada como Port (receita da wiki): baixa na caixa, extrai em roms/ports/CloneHero, músicas em /userdata/system/.clonehero/Songs/. A primeira abertura pede mouse/teclado pro setup do controle.","ex.urlOverride":"URL de download (vazio = URL oficial da receita)","ex.purgeData":"apagar também músicas/config (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filtrar pacotes…","ex.installedPkgs":"Pacotes instalados","ex.availablePkgs":"Pacotes disponíveis","ex.verify":"Reverificar extras (após atualizar o Batocera)","ex.showing":"mostrando {a} de {b} — refine o filtro","ex.songsPath":"Pasta das músicas","ex.songsApply":"Aplicar local das músicas","ex.songsLocal":"Na caixa (local)","ex.songsTalos":"Share do Talos (roms/ports)","ex.songsCurrent":"Atual:","ex.songsMoved":"músicas existentes movidas","ex.appTitle":"Instalar um AppImage (receita própria)","ex.appNote":"Instalação do manager: o AppImage vai pra /userdata/system/<name>/appimages/ com launcher em Ports — sem repos de terceiros, sobrevive a updates do Batocera. Download roda na caixa, ou envie o arquivo aqui.","ex.appName":"Nome do app","ex.appUrl":"URL do AppImage (https)","ex.appFile":"…ou envie um arquivo .AppImage","ex.officialOnly":"Só repositórios oficiais — este manager nunca adiciona repos de terceiros (ex.: BUA), cujos apps podem se perder em updates maiores do Batocera. Receitas próprias (Clone Hero, AppImage) são o caminho persistente."
+  "err.network":"falha de rede no upload","ex.install":"Instalar","ex.uninstall":"Desinstalar","ex.remove":"Remover","ex.refresh":"Atualizar lista","ex.updateAll":"Atualizar todos os instalados","ex.working":"trabalhando… (pode levar minutos)","ex.installed":"Instalado","ex.notInstalled":"Não instalado","ex.cloneNote":"Build Linux oficial instalada como Port (receita da wiki): baixa na caixa, extrai em roms/ports/CloneHero, músicas em /userdata/system/.clonehero/Songs/. A primeira abertura pede mouse/teclado pro setup do controle.","ex.urlOverride":"URL de download (vazio = URL oficial da receita)","ex.purgeData":"apagar também músicas/config (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filtrar pacotes…","ex.installedPkgs":"Pacotes instalados","ex.availablePkgs":"Pacotes disponíveis","ex.verify":"Reverificar extras (após atualizar o Batocera)","ex.showing":"mostrando {a} de {b} — refine o filtro","ex.presetTitle":"Presets (receitas próprias)","ex.presetNote":"AppImages curados instalados pelo manager em /userdata com launcher em Ports — sem repos de terceiros, sobrevivem a updates do Batocera. Downloads rodam na caixa com verificação SHA-256.","ex.songsPath":"Pasta das músicas","ex.songsApply":"Aplicar local das músicas","ex.songsLocal":"Na caixa (local)","ex.songsTalos":"Share do Talos (roms/ports)","ex.songsCurrent":"Atual:","ex.songsMoved":"músicas existentes movidas","ex.appTitle":"Instalar um AppImage (receita própria)","ex.appNote":"Instalação do manager: o AppImage vai pra /userdata/system/<name>/appimages/ com launcher em Ports — sem repos de terceiros, sobrevive a updates do Batocera. Download roda na caixa, ou envie o arquivo aqui.","ex.appName":"Nome do app","ex.appUrl":"URL do AppImage (https)","ex.appFile":"…ou envie um arquivo .AppImage","ex.officialOnly":"Só repositórios oficiais — este manager nunca adiciona repos de terceiros (ex.: BUA), cujos apps podem se perder em updates maiores do Batocera. Receitas próprias (Clone Hero, AppImage) são o caminho persistente."
 }};
 let LANG=localStorage.getItem('bcLang')||'en';
 const t=(k,vars={})=>{let s=(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;for(const[key,val]of Object.entries(vars))s=s.split('{'+key+'}').join(val);return s;};
@@ -1064,9 +1056,10 @@ async function loadExtras(){
     $('#cloneStatus').innerHTML=cloneInstalled
       ?'<span class="status-ok">●</span> <b>'+esc(t('ex.installed'))+'</b> — '+esc(ch.version||'')+' <span class="dim">'+esc(ch.binary||'')+'</span>'
       :'<span class="dim">'+esc(t('ex.notInstalled'))+'</span>';
-    const apps=c.appimages||[];
-    $('#appList').innerHTML=apps.length?'<table>'+apps.map(a=>`<tr><td><b>${esc(a.name)}</b> ${a.installed?'<span class="status-ok">●</span>':'<span class="dim">(removed/not found)</span>'}<br><span class="dim">${esc(a.dest||'')}</span></td><td style="text-align:right">${a.status==='installed'?`<button class="btn secondary" style="margin:0;padding:4px 10px" data-app-remove="${esc(a.name)}" ${connected?'':'disabled'}>${esc(t('ex.uninstall'))}</button>`:''}</td></tr>`).join('')+'</table>':'<span class="dim">—</span>';
-    document.querySelectorAll('[data-app-remove]').forEach(b=>b.onclick=()=>appimageUninstall(b.dataset.appRemove));
+    const presets=c.presets||[];
+    $('#presetList').innerHTML=presets.length?'<table>'+presets.map(p=>`<tr><td><b>${esc(p.title)}</b> ${p.installed?'<span class="status-ok">●</span>':''} <span class="dim">${esc(p.version)} · ${fmtSize(p.size||0)}</span><br><span class="dim">${esc((p.description&&p.description[LANG])||(p.description&&p.description.en)||'')}</span>${p.installed&&p.dest?`<br><span class="dim">${esc(p.dest)}</span>`:''}</td><td style="text-align:right;white-space:nowrap">${p.installed?`<button class="btn secondary" style="margin:0;padding:4px 10px" data-preset-remove="${esc(p.slug)}" ${connected?'':'disabled'}>${esc(t('ex.uninstall'))}</button>`:`<button class="btn" style="margin:0;padding:6px 14px" data-preset-install="${esc(p.slug)}" ${connected?'':'disabled'}>${esc(t('ex.install'))}</button>`}</td></tr>`).join('')+'</table>':'<span class="dim">—</span>';
+    document.querySelectorAll('[data-preset-install]').forEach(b=>b.onclick=()=>presetInstall(b.dataset.presetInstall));
+    document.querySelectorAll('[data-preset-remove]').forEach(b=>b.onclick=()=>appimageUninstall(b.dataset.presetRemove));
     $('#songsCurrent').textContent=ch.songs_location?t('ex.songsCurrent')+' '+ch.songs_location:'';
     if(ch.songs_location&&!$('#songsPath').value)$('#songsPath').value=ch.songs_location;
     refreshCloneButtons();
@@ -1114,28 +1107,15 @@ $('#btnSongsApply').onclick=async()=>{
   }catch(e){toast(e.message,'err');}
   $('#cloneActionStatus').textContent='';btn.disabled=!connected;
 };
-$('#btnAppInstall').onclick=async()=>{
-  const name=$('#appName').value.trim();
-  if(!name)return toast(t('ex.appName'),'err');
-  const url=$('#appUrl').value.trim();
-  const file=$('#appFile').files[0];
-  if(!url&&!file)return toast(t('ex.appUrl'),'err');
-  if(!await confirmDlg(t('ex.install'),name))return;
-  const btn=$('#btnAppInstall');btn.disabled=true;$('#appActionStatus').textContent=t('ex.working');
+async function presetInstall(slug){
+  if(!await confirmDlg(t('ex.install'),slug))return;
+  $('#presetActionStatus').textContent=t('ex.working');
   try{
-    const payload={name};
-    if(file){
-      const fd=new FormData();fd.append('file',file);
-      const up=await fetch('/api/uploads',{method:'POST',headers:TOKEN?{'X-Control-Token':TOKEN}:{},body:fd});
-      const uj=await up.json().catch(()=>({}));
-      if(!up.ok)throw new Error(uj.detail||uj.error||('HTTP '+up.status));
-      payload.upload_id=uj.upload_id;
-    }else payload.url=url;
-    const r=await api('/api/extras/appimage/install',{method:'POST',body:JSON.stringify(payload)});
+    const r=await api('/api/extras/appimage/install-preset',{method:'POST',body:JSON.stringify({slug})});
     toast(r.message,'ok');loadExtras();
   }catch(e){toast(e.message,'err');}
-  $('#appActionStatus').textContent='';btn.disabled=!connected;
-};
+  $('#presetActionStatus').textContent='';
+}
 async function appimageUninstall(name){
   if(!await confirmDlg(t('ex.uninstall'),name))return;
   try{

@@ -44,6 +44,25 @@ def appimage_paths(slug: str, filename: str) -> tuple[str, str]:
             f"/userdata/roms/ports/{slug}.sh")
 
 
+# Curated AppImage presets (manager-owned recipes; official upstream releases only).
+PRESET_APPIMAGES = [{
+    "slug": "lichii",
+    "title": "Lichii",
+    "launcher": "Lichii.sh",
+    "version": "build-650",
+    "url": ("https://github.com/zortos293/Lichii/releases/download/build-650/"
+            "lichii-linux-x86_64-pgo.AppImage"),
+    "sha256": "ede87268687c9d6cf54fceb53c996a0babc312456bf934edcbfbbfca1a1628a9",
+    "size": 160954872,
+    "description": {
+        "en": "Nintendo Switch emulator (nx2 branch, Eden/Yuzu lineage). "
+              "PGO build recommended upstream. Runs from Ports; needs your own prod.keys in roms/switch.",
+        "pt": "Emulador de Nintendo Switch (branch nx2, linhagem Eden/Yuzu). "
+              "Build PGO recomendada pelo upstream. Roda pelo Ports; precisa das suas prod.keys em roms/switch.",
+    },
+}]
+
+
 _SONGS_LINK = "/userdata/system/.clonehero/Songs"
 _SONGS_ALLOWED_PREFIXES = ("/userdata/", "/mnt/", "/media/")
 
