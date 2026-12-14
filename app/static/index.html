@@ -313,10 +313,14 @@
       <h2><span data-i18n="cfg.title">Configuration</span></h2>
       <p class="dim" data-i18n="cfg.help2">Every option below comes from this Batocera version's own menu definition (es_features.cfg). Secrets are shown redacted; each save creates a dated backup on the box.</p>
 
+      <div class="srcpick" id="cfgScopes">
+        <label><input type="radio" name="cfgScope" value="" checked> <span data-i18n="cfg.tabGlobal">General</span></label>
+        <label><input type="radio" name="cfgScope" value="sys"> <span data-i18n="cfg.tabConsole">Console</span></label>
+        <label><input type="radio" name="cfgScope" value="game"> <span data-i18n="cfg.tabGame">Game</span></label>
+      </div>
       <div class="row" style="align-items:end">
-        <div><label data-i18n="cfg.scope">Scope</label>
-          <select id="cfgScope"><option value="" data-i18n="cfg.scopeGlobal">Global</option><option value="__sys" data-i18n="cfg.scopeSystem">Per system</option></select></div>
-        <div id="cfgSysWrap" style="display:none"><label data-i18n="cfg.system">System</label><select id="cfgSystem"></select></div>
+        <div id="cfgSysWrap" style="display:none"><label data-i18n="cfg.system">Console</label><select id="cfgSystem"></select></div>
+        <div id="cfgGameWrap" style="display:none"><label data-i18n="cfg.game">Game</label><select id="cfgGame"></select></div>
         <div style="flex:2"><label data-i18n="cfg.filter2">Filter options</label><input id="cfgFilter" data-i18n-ph="cfg.filter2"></div>
       </div>
 
@@ -504,19 +508,6 @@
   <p class="dim" data-i18n="conn.keyHelp">Installing the key writes to the box's authorized_keys and tests passwordless login right after.</p>
 </dialog>
 
-<dialog id="dlgGame">
-  <h3 id="gameDlgTitle" style="margin-top:0"></h3>
-  <div class="dim" id="gameDlgStatus"></div>
-  <div id="gameFields"></div>
-  <div class="row" style="margin-top:14px">
-    <button class="btn" id="btnGameSave" data-i18n="common.save">Save</button>
-    <button class="btn secondary" id="btnGameRemove" data-i18n="game.removeAll">Remove all per-game settings</button>
-    <button class="btn secondary" id="btnGameClose" data-i18n="common.close">Close</button>
-  </div>
-  <datalist id="gameEmulators"></datalist>
-  <datalist id="gameCores"></datalist>
-</dialog>
-
 <dialog id="dlgConfirm">
   <h3 id="cfTitle" style="margin-top:0"></h3>
   <p id="cfBody" class="dim"></p>
@@ -546,7 +537,7 @@ en:{
   "res.confirm":"Write {body} to batocera.conf (automatic backup first)? If the TV goes black, revert under Configuration → Backups.",
   "audio.title":"Audio","audio.device":"Device","audio.volume":"Startup volume (0-100, applied at boot)","audio.apply":"Apply audio","audio.applied":"Audio applied: ","audio.invalidVol":"Enter a volume between 0 and 100","audio.liveOk":"live volume applied","audio.liveFail":"saved for next boot (live set failed)",
   "logs.title":"Logs","logs.file":"File","logs.read":"Read log",
-  "cfg.title":"Configuration","cfg.scope":"Scope","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Per system","cfg.filter2":"Filter options","cfg.auto":"Auto","cfg.general":"General","cfg.noneFound":"No options for this scope","cfg.setForThisGame":"set for this game","cfg.advanced":"Advanced: arbitrary key (allowlist)","cfg.help2":"Every option below comes from this Batocera version's own menu definition (es_features.cfg). Secrets are shown redacted; each save creates a dated backup on the box.","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
+  "cfg.title":"Configuration","cfg.scope":"Scope","cfg.tabGlobal":"General","cfg.tabConsole":"Console","cfg.tabGame":"Game","cfg.game":"Game","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Per system","cfg.filter2":"Filter options","cfg.auto":"Auto","cfg.general":"General","cfg.noneFound":"No options for this scope","cfg.setForThisGame":"set for this game","cfg.advanced":"Advanced: arbitrary key (allowlist)","cfg.help2":"Every option below comes from this Batocera version's own menu definition (es_features.cfg). Secrets are shown redacted; each save creates a dated backup on the box.","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
   "cfg.perSystem":"Per-system override","cfg.addOption":"Add / change option","cfg.noOverrides":"No per-system overrides set for this system yet","cfg.system":"System","cfg.option":"Option","cfg.anyKey":"Arbitrary key (allowlist)","cfg.key":"Key","cfg.valueRemove":"Value (empty = remove)",
   "cfg.save":"Save changes","cfg.allKeys":"View all active keys (redacted)","cfg.backups":"batocera.conf backups","cfg.none":"no backups yet (created on every save)",
   "cfg.restore":"Restore","cfg.confirmRestore":"Restore {path}? The current file becomes a new backup first.","cfg.applied":"Applied. Backup: ","cfg.noEffective":"No effective changes.","cfg.nothing":"Nothing changed.",
@@ -594,7 +585,7 @@ pt:{
   "res.confirm":"Gravar {body} no batocera.conf (com backup automático antes)? Se a TV ficar sem imagem, reverta em Configuração → Backups.",
   "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume ao iniciar (0-100, aplicado no boot)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ","audio.invalidVol":"Informe um volume entre 0 e 100","audio.liveOk":"volume aplicado na hora","audio.liveFail":"salvo pro próximo boot (aplicar ao vivo falhou)",
   "logs.title":"Logs","logs.file":"Arquivo","logs.read":"Ler log",
-  "cfg.title":"Configuração","cfg.scope":"Escopo","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Por sistema","cfg.filter2":"Filtrar opções","cfg.auto":"Auto","cfg.general":"Geral","cfg.noneFound":"Nenhuma opção para este escopo","cfg.setForThisGame":"set for this game","cfg.advanced":"Avançado: chave arbitrária (allowlist)","cfg.setForThisGame":"definidas neste jogo","cfg.help2":"Todas as opções abaixo vêm da definição de menu da própria versão do Batocera (es_features.cfg). Segredos aparecem redigidos; cada gravação cria um backup datado na caixa.","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
+  "cfg.title":"Configuração","cfg.scope":"Escopo","cfg.tabGlobal":"Geral","cfg.tabConsole":"Console","cfg.tabGame":"Jogo","cfg.game":"Jogo","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Por sistema","cfg.filter2":"Filtrar opções","cfg.auto":"Auto","cfg.general":"Geral","cfg.noneFound":"Nenhuma opção para este escopo","cfg.setForThisGame":"set for this game","cfg.advanced":"Avançado: chave arbitrária (allowlist)","cfg.setForThisGame":"definidas neste jogo","cfg.help2":"Todas as opções abaixo vêm da definição de menu da própria versão do Batocera (es_features.cfg). Segredos aparecem redigidos; cada gravação cria um backup datado na caixa.","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
   "cfg.perSystem":"Override por sistema","cfg.addOption":"Adicionar / mudar opção","cfg.noOverrides":"Nenhuma configuração por sistema definida ainda","cfg.system":"Sistema","cfg.option":"Opção","cfg.anyKey":"Chave arbitrária (allowlist)","cfg.key":"Chave","cfg.valueRemove":"Valor (vazio = remover)",
   "cfg.save":"Salvar alterações","cfg.allKeys":"Ver todas as chaves ativas (redigidas)","cfg.backups":"Backups do batocera.conf","cfg.none":"nenhum backup ainda (criados a cada gravação)",
   "cfg.restore":"Restaurar","cfg.confirmRestore":"Restaurar {path}? O atual vira um novo backup antes.","cfg.applied":"Aplicado. Backup: ","cfg.noEffective":"Sem mudanças efetivas.","cfg.nothing":"Nada alterado.",
@@ -796,9 +787,15 @@ document.addEventListener('DOMContentLoaded',()=>{});
 
 let cfgSchemaCache={};
 let cfgSchema=null;
-function cfgScopeKey(){
-  const scope=$('#cfgScope').value;
-  return scope==='__sys'?($('#cfgSystem').value||''):'';
+function cfgScope(){const r=document.querySelector('input[name="cfgScope"]:checked');return r?r.value:'';}
+function cfgScopeParams(){
+  const scope=cfgScope();
+  if(scope==='sys'){const s=$('#cfgSystem').value||'';return {system:s,key:'sys:'+s};}
+  if(scope==='game'){
+    const s=$('#cfgSystem').value||'',g=$('#cfgGame').value||'';
+    return {system:s,game:g,key:'game:'+s+'|'+g};
+  }
+  return {system:'',game:'',key:'global'};
 }
 function cfgControl(f){
   const cur=f.current??'';
@@ -833,7 +830,7 @@ function renderCfgGroups(){
   box.innerHTML=[...groups.entries()].map(([g,list],i)=>`<details class="cfgroup" ${i<3?'open':''}>
     <summary>${esc(g)} <span class="dim">(${list.length})</span></summary>
     <div class="grid">${list.map(f=>`<div class="cfgField" data-search="${esc((f.label+' '+f.conf_key+' '+(f.description||'')).toLowerCase())}">
-      <label>${esc(f.label)}<span class="dim">${esc(f.conf_key)}</span></label>
+      <label title="${esc(f.conf_key)}">${esc(f.label)}<span class="dim">${esc(f.key||f.conf_key)}</span></label>
       ${cfgControl(f)}
       ${f.description?`<div class="dim" style="font-size:11px;margin-top:3px">${esc(f.description)}</div>`:''}
     </div>`).join('')}</div></details>`).join('');
@@ -843,13 +840,25 @@ function renderCfgGroups(){
   applyCfgFilter();
 }
 async function loadSchema(){
-  const sys=cfgScopeKey();
-  const key=sys||'__global';
-  if(!cfgSchemaCache[key]){
-    cfgSchemaCache[key]=await api('/api/config/schema'+(sys?'?system='+encodeURIComponent(sys):''));
+  const p=cfgScopeParams();
+  if(!cfgSchemaCache[p.key]){
+    const q=new URLSearchParams();
+    if(p.system)q.set('system',p.system);
+    if(p.game)q.set('game',p.game);
+    cfgSchemaCache[p.key]=await api('/api/config/schema'+(q.toString()?'?'+q.toString():''));
   }
-  cfgSchema=cfgSchemaCache[key];
+  cfgSchema=cfgSchemaCache[p.key];
   renderCfgGroups();
+}
+async function loadGamesForScope(){
+  const sys=$('#cfgSystem').value, sel=$('#cfgGame');
+  if(!sys){sel.innerHTML='';return;}
+  sel.innerHTML='<option value="">…</option>';
+  try{
+    const g=await api('/api/games/'+encodeURIComponent(sys));
+    const names=[...g.games].sort((a,b)=>a.localeCompare(b,'pt-BR',{sensitivity:'base'}));
+    sel.innerHTML=names.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  }catch(e){sel.innerHTML='<option value="">—</option>';}
 }
 async function loadConfig(){
   try{
@@ -859,8 +868,16 @@ async function loadConfig(){
       const s=await api('/api/systems');
       const withGames=s.systems.filter(x=>x.count>0).sort((a,b)=>a.system.localeCompare(b.system,'pt-BR'));
       sysSel.innerHTML=withGames.map(x=>`<option value="${esc(x.system)}">${esc(x.system)}</option>`).join('');
-      sysSel.onchange=async()=>{await loadSchema();await refreshSchemaValues();};
+      const remembered=localStorage.getItem('bcCfgSystem');
+      if(remembered&&withGames.some(x=>x.system===remembered))sysSel.value=remembered;
+      sysSel.onchange=async()=>{
+        localStorage.setItem('bcCfgSystem',sysSel.value);
+        if(cfgScope()==='game')await loadGamesForScope();
+        await loadSchema();
+      };
     }
+    const gameSel=$('#cfgGame');
+    if(gameSel&&!gameSel.dataset.wired){gameSel.dataset.wired='1';gameSel.onchange=()=>loadSchema();}
     await loadSchema();
     const rawText=Object.entries(c.values).map(([k,v])=>`${k}=${v.value}`).join('\n');
     $('#cfgRaw').textContent=rawText;$('#cfgRaw').dataset.full=rawText;
@@ -902,95 +919,31 @@ async function loadBiblio(){
     document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=()=>selectSystem(ch.dataset.sys));
   }catch(e){toast(e.message,'err');}
 }
-let gameDlgCtx=null;
-async function openGameConfig(sys,name){
-  gameDlgCtx={system:sys,game:name,values:{}};
-  $('#gameDlgTitle').textContent=name;
-  $('#gameDlgStatus').textContent=t('common.loading');
-  $('#gameFields').innerHTML='';
-  $('#dlgGame').showModal();
-  try{
-    const [cfgR, schemaR]=await Promise.all([
-      api('/api/games/config?system='+encodeURIComponent(sys)+'&game='+encodeURIComponent(name)),
-      api('/api/config/schema?system='+encodeURIComponent(sys)).catch(()=>({features:[]}))
-    ]);
-    const vals=cfgR.values||{};
-    gameDlgCtx.values=vals;
-    const feats=schemaR.features||[];
-    if(!feats.length){$('#gameFields').innerHTML='<span class="dim">'+(cfgR.note||t('cfg.noneFound'))+'</span>';return;}
-    const groups=new Map();
-    feats.forEach(f=>{
-      const g=f.group||f.submenu||t('cfg.general');
-      if(!groups.has(g))groups.set(g,[]);
-      groups.get(g).push(f);
-    });
-    $('#gameFields').innerHTML=[...groups.entries()].map(([g,list],i)=>`<details class="cfgroup" ${i<3?'open':''}>
-      <summary>${esc(g)} <span class="dim">(${list.length})</span></summary>
-      <div class="grid">${list.map(f=>{
-        const cur=vals[f.key]??'';
-        return `<div class="cfgField" data-search="${esc((f.label+' '+f.key).toLowerCase())}">
-          <label>${esc(f.label)}<span class="dim">${esc(f.key)}</span></label>
-          ${gameControl(f,cur)}
-        </div>`;
-      }).join('')}</div></details>`).join('');
-    $('#gameDlgStatus').textContent=sys+(Object.keys(vals).length?' · '+Object.keys(vals).length+' '+t('cfg.setForThisGame'):'');
-  }catch(e){$('#gameDlgStatus').textContent=e.message;}
-}
-function gameControl(f,cur){
-  cur=cur??'';
-  const opts=f.choices||[];
-  const sel=(list,auto)=>{
-    const opts=[...(list||[])];
-    if(cur!==''&&!opts.some(o=>String(o.value)===String(cur)))opts.unshift({label:cur,value:cur});
-    return `<select data-gopt="${esc(f.key)}">${auto?`<option value="" ${cur===''?'selected':''}>${esc(t('cfg.auto'))}</option>`:''}${opts.map(o=>`<option value="${esc(o.value)}" ${String(cur)===String(o.value)?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`;
-  };
-  if(f.preset==='switchauto')return sel([{label:t('cfg.on'),value:'1'},{label:t('cfg.off'),value:'0'}],true);
-  if(f.preset==='switchon')return sel([{label:t('cfg.on'),value:'1'},{label:t('cfg.off'),value:'0'}],false);
-  if((f.preset==='slider'||f.preset==='sliderauto')&&f.preset_params){
-    const [min,max,step]=f.preset_params.split(' ');
-    return `<input type="range" data-gopt="${esc(f.key)}" data-init="${esc(cur||min)}" min="${esc(min)}" max="${esc(max)}" step="${esc(step||1)}" value="${esc(cur||min)}">`;
-  }
-  if(opts.length)return sel(opts,true);
-  return `<input data-gopt="${esc(f.key)}" data-init="${esc(cur)}" value="${esc(cur)}">`;
-}
-$('#btnGameSave').onclick=async()=>{
-  if(!gameDlgCtx)return;
-  const {system,game,values}=gameDlgCtx;
-  const prefix=`${system}["${game}"]`;
-  const changes={};
-  document.querySelectorAll('[data-gopt]').forEach(el=>{
-    const opt=el.dataset.gopt, key=`${prefix}.${opt}`, cur=values[opt]??'';
-    if(el.type==='checkbox'){
-      const v=el.checked?'1':'0';
-      if(cur!==''&&v!==cur)changes[key]=v;
-      else if(cur===''&&el.checked)changes[key]='1';
-    }else{
-      const v=el.value.trim();
-      if(v!==cur&&!(v===''&&cur===''))changes[key]=v===''&&cur!==''?null:v;
+async function openGameScope(sys,name){
+  const radio=document.querySelector('input[name="cfgScope"][value="game"]');
+  if(radio){radio.checked=true;}
+  $('#cfgSysWrap').style.display='block';
+  $('#cfgGameWrap').style.display='block';
+  const sysSel=$('#cfgSystem');
+  if(sysSel){
+    if(!sysSel.options.length){
+      const r=await api('/api/systems');
+      const withGames=r.systems.filter(x=>x.count>0).sort((a,b)=>a.system.localeCompare(b.system,'pt-BR'));
+      sysSel.innerHTML=withGames.map(x=>`<option value="${esc(x.system)}">${esc(x.system)}</option>`).join('');
     }
+    sysSel.value=sys;
+    await loadGamesForScope();
+    const gSel=$('#cfgGame');
+    if(gSel){gSel.value=name;gSel.dataset.wired='1';gSel.onchange=()=>loadSchema();}
+  }
+  document.querySelectorAll('#tabs button').forEach(b=>{
+    b.classList.toggle('on',b.dataset.tab==='config');
   });
-  if(!Object.keys(changes).length)return toast(t('cfg.nothing'),'info');
-  try{
-    const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({changes,reason:'per-game settings'})});
-    toast(t('cfg.applied')+r.backup,'ok');
-    $('#dlgGame').close();
-    loadConfig();
-  }catch(e){toast(e.message,'err');}
-};
-$('#btnGameRemove').onclick=async()=>{
-  if(!gameDlgCtx)return;
-  const {system,game,values}=gameDlgCtx;
-  const prefix=`${system}["${game}"]`;
-  const changes={};
-  Object.keys(values).forEach(o=>{changes[`${prefix}.${o}`]=null;});
-  if(!Object.keys(changes).length)return toast(t('cfg.nothing'),'info');
-  if(!await confirmDlg(t('game.removeAll'),game))return;
-  try{
-    const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({changes,reason:'remove per-game settings'})});
-    toast(t('cfg.applied')+r.backup,'ok');$('#dlgGame').close();
-  }catch(e){toast(e.message,'err');}
-};
-$('#btnGameClose').onclick=()=>$('#dlgGame').close();
+  document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('on'));
+  $('#tab-config').classList.add('on');
+  window.scrollTo({top:0});
+  await loadConfig();
+}
 async function selectSystem(sys, highlight=''){
   document.querySelectorAll('[data-sys]').forEach(x=>x.classList.toggle('on',x.dataset.sys===sys));
   $('#gamesTitle').textContent=sys;$('#gamesList').textContent=t('common.loading');
@@ -1003,7 +956,7 @@ async function selectSystem(sys, highlight=''){
     document.querySelectorAll('.gamecard').forEach(c=>c.onclick=()=>{
       document.querySelectorAll('.gamecard.sel').forEach(o=>o.classList.remove('sel'));
       c.classList.add('sel');
-      openGameConfig(sys,c.dataset.gname);
+      openGameScope(sys,c.dataset.gname);
     });
     applyGameFilter();
   }catch(e){$('#gamesList').textContent=e.message;}
@@ -1607,12 +1560,13 @@ const savedPlatform=localStorage.getItem('bcPlatform');
 if(savedPlatform)$('#upPlatform').value=savedPlatform;
 syncPsnAvailability();
 
-const _scopeSel=$('#cfgScope');
-if(_scopeSel)_scopeSel.onchange=async()=>{
-  const isSys=_scopeSel.value==='__sys';
-  $('#cfgSysWrap').style.display=isSys?'block':'none';
+document.querySelectorAll('input[name="cfgScope"]').forEach(r=>r.onchange=async()=>{
+  const scope=cfgScope();
+  $('#cfgSysWrap').style.display=scope?'block':'none';
+  $('#cfgGameWrap').style.display=scope==='game'?'block':'none';
+  if(scope==='game'&&!$('#cfgGame').options.length)await loadGamesForScope();
   await loadSchema();
-};
+});
 applyLang();
 loadConn().catch(e=>toast(e.message,'err'));
 loadSystem();

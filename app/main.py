@@ -322,20 +322,27 @@ def _dynamic_options(preset: str) -> list[dict]:
 
 
 @app.get("/api/config/schema")
-def config_schema(system: str = ""):
+def config_schema(system: str = "", game: str = ""):
     schema = _features_schema()
     cf = fetch_conf()
     current = {k: v["value"] for k, v in cf.public_view().items() if not v["secret"]}
+    if game and not system:
+        raise HTTPException(400, "game requires system")
     if schema is None:  # old/odd build: derive from what the conf already has
-        prefix = f"{system}." if system else "global."
+        prefix = (f'{system}["{game}"].' if game else f"{system}.") if system else "global."
         keys = [k for k in current if k.startswith(prefix)]
         feats = features_mod.fallback_schema(keys)
-        return {"source": "conf-fallback", "system": system,
+        return {"source": "conf-fallback", "system": system, "game": game,
                 "features": [{"prefix": prefix, **f} for f in feats], "dynamic": {}}
 
     feats = schema["global"] if not system else features_mod.for_system(
         schema, system, schema.get("system_emulators", {}).get(system, []))
-    prefix = "" if not system else f"{system}."
+    if game:
+        prefix = f'{system}["{game}"].'
+    elif system:
+        prefix = f"{system}."
+    else:
+        prefix = "global."
     out, dynamic = [], {}
     for f in feats:
         if f.get("requires") and f["requires"] not in current:
@@ -345,12 +352,11 @@ def config_schema(system: str = ""):
             if f["preset"] not in dynamic:
                 dynamic[f["preset"]] = _dynamic_options(f["preset"])
             item["choices"] = dynamic[f["preset"]] + item.get("choices", [])
-        conf_key = ("global." if not system else prefix) + f["key"]
-        item["conf_key"] = conf_key
-        item["current"] = current.get(conf_key, "")
+        item["conf_key"] = prefix + f["key"]
+        item["current"] = current.get(item["conf_key"], "")
         out.append(item)
     out.sort(key=lambda f: (f.get("group") or f.get("submenu") or "", f["label"].lower()))
-    return {"source": "es_features", "system": system, "features": out,
+    return {"source": "es_features", "system": system, "game": game, "features": out,
             "dynamic": dynamic, "emulators": schema.get("emulators", [])[:80]}
 
 
