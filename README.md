@@ -1,149 +1,179 @@
+<div align="center">
+
 # Batocera Control
 
-App web companheira para controlar um Batocera pela rede: configurações,
-resolução, biblioteca e instalação de updates/DLC a partir de arquivos seus.
+**Control a Batocera box from the browser.**
+
+Settings, resolution, update/DLC installs and extras for a Batocera
+console — over SSH, with no agent on the box.
+
+[![CI](https://github.com/JonasBrother97/batocera-control/actions/workflows/ci.yml/badge.svg)](https://github.com/JonasBrother97/batocera-control/actions/workflows/ci.yml)
+[![Docker Hub](https://img.shields.io/docker/v/jonasbrother97/batocera-control?label=Docker%20Hub&logo=docker&logoColor=white)](https://hub.docker.com/r/jonasbrother97/batocera-control)
+[![Python](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](https://www.python.org/)
+
+[Getting started](#getting-started) · [Configuration](#configuration) · [Paths](#portable-paths) · [Presets](#presets) · [Logs](#logs) · [Tests](#tests)
+
+</div>
+
+## What it does
+
+| Area | Behaviour |
+| --- | --- |
+| System | version, kernel, uptime, disk, temperatures, audio devices, logs, restart EmulationStation / reboot / shutdown |
+| Resolution | lists the real modes the display reports (`wlr-randr` in the labwc session), applies `global.videomode` / `es.resolution` with a dated `batocera.conf` backup and rollback |
+| Settings | the app renders **Batocera's own menu definition** (`es_features.cfg`) in three scopes — General, Console and Game — including choices, sliders, conditional options and dynamic lists (video modes, shader sets, bezels) |
+| Updates/DLC | three sources: upload from your machine, a folder on the Batocera itself, or an SMB share; plus Sony's official PS3 title-update servers |
+| Batch install | "Install all for this console" walks the console's update folder, skips what is already installed and reports per file |
+| Extras | curated presets (Lichii, Heroic Games Launcher, Clone Hero) installed under `userdata` with SHA-256 checks, one-click updates and per-preset configuration |
+| History | every change and install is recorded in a SQLite ledger, with rollback of copied files |
+
+## How it works
 
 ```
-Browser/celular ──HTTPS──> batocera-control (FastAPI + SQLite)
-                              │  SSH/SCP (chave ed25519)
-                              └──> Batocera (MINISFORUM UM880 Plus, v44-dev)
+browser ──HTTPS──> Batocera Control (FastAPI + SQLite)
+                       │  SSH / SCP (key auth)
+                       └──> Batocera (EmulationStation, RPCS3, Eden, batocera-store)
 ```
 
-Sem agente na caixa, sem API oficial do Batocera: tudo via SSH nos CLIs e
-arquivos que o próprio sistema já usa. Nenhum conteúdo é baixado de
-terceiros — uploads são arquivos do usuário, validados e registrados.
+There is no agent on the console. The app runs `batocera-*` commands, reads
+and writes `batocera.conf` (always with a backup first) and copies files over
+SSH/SCP. Everything it installs lives in `userdata`, which survives Batocera
+upgrades — the read-only system image is never touched.
 
-## O que faz (v1)
+## Getting started
 
-| Área | Função |
-|---|---|
-| Sistema | versão/kernel/uptime/disco/temperaturas (hwmon), áudio (`batocera-audio list`), logs, reboot/shutdown/restart do ES |
-| Resolução | lista modos reais da saída via `wlr-randr` na sessão labwc (`WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run`); aplica `global.videomode`/`es.resolution`/`global.videooutput` com backup automático e rollback |
-| Configuração | editor do `batocera.conf` **dirigido pelo schema da própria versão**: global e por sistema vêm de `/usr/share/emulationstation/es_features.cfg` (menus, escolhas, sliders, presets como `videomodes`/`shaderset`/`bezel` resolvidos na caixa), o vínculo sistema→emulador de `es_systems.cfg`, e por jogo no diálogo da Library (chaves `sistema["rom"].opção`). Segredos redigidos, backup datado a cada gravação, fallback para as chaves existentes em builds sem esse arquivo |
-| Updates — instalados | títulos instalados do RPCS3 (nome e ID lidos do `PARAM.SFO`), consultável dentro da aba Updates |
-| Updates/DLC — PS3 | upload `.pkg`/`.rap` → SCP pra caixa → `rpcs3 --installpkg` (timeout + verificação por title dir em `dev_hdd0/game`) |
-| Updates/DLC — Switch | upload `.nsp`/`.xci` → extrai `.nca`/`.tik` (PFS0/HFS0) → copia pro `Contents/registered` do Eden (addon) ou Ryujinx, com rollback por arquivo |
-| Histórico | ledger SQLite de instalações e eventos; rollback remove só arquivos copiados pela instalação |
-| SMB | fonte de arquivos no share Samba: scan automático (pula ROMs de jogos), dropdown do que foi achado e browser de pastas; fetch baixa pra staging da app e entra no mesmo pipeline de install. Config em Connection → SMB share (padrão: share guest da própria caixa) |
-| PSN updates | busca de title updates PS3 nos servidores oficiais da Sony por title ID (estilo Rusty-PSN/PySN): lista versões, baixa com verificação SHA-1, salva cópia em `roms/ps3_update/update/` no SMB e instala via RPCS3. DLC não vem por essa via (só PSN Store) |
-| i18n | UI em inglês com toggle EN/PT-BR (`localStorage`); mensagens do backend em inglês |
+### Docker
 
-Arquivos já encontrados no SMB atual: `roms/switch_update/update/*.nsp` e
-`roms/switch_update/dlc/*.nsp` (no share do Talos, visível também pelo
-mount `roms/` da caixa). O fetch baixa o arquivo pra app e o install copia
-pra caixa via SCP — em arquivo grande são duas transferências na LAN
-(extração on-box é otimização futura).
+```sh
+docker run -d --name batocera-control \
+  -p 8099:8080 \
+  -e BATOCERA_HOST=192.168.0.181 \
+  -e CONTROL_TOKEN="$(openssl rand -hex 16)" \
+  -v batocera-control-data:/data \
+  docker.io/jonasbrother97/batocera-control:latest
+```
 
-## Decisões (Fase 0, verificadas na caixa real em 10/12/2026)
+Or with Compose:
 
-- Batocera **44-dev**, kernel 7.2.8, UM880 Plus (`192.168.0.181`, mDNS `batocera.local`).
-- `/userdata` é NVMe local; `roms/`, `bios/`, `saves/` são mounts CIFS do
-  Talos (`192.168.0.152`, share do `batocera-smb`). Configs e dados dos
-  emuladores são locais → toda escrita de config/update vai por SSH/SCP.
-- **Eden é o addon do Batocera** (`/userdata/system/switch/appimages/eden-emu.AppImage`),
-  não instalação manual. O addon integra com configgen, `prod.keys` e
-  sobrevive a updates; nossa app não gerencia binário de emulador, só
-  arquivos/config nos caminhos que o addon já usa. Ryujinx/Citron têm
-  config mas sem binário hoje — o instalador detecta e só age se o
-  diretório `registered` existir.
-- Chave SSH: o dropbear desta build lê **`/userdata/system/.ssh/authorized_keys`**
-  (não `/root/.ssh`). O botão "Instalar chave via senha" grava lá (e nos
-  fallbacks) e testa o login sem senha.
-- RPCS3 **não tem firmware instalado** (`Missing Firmware` no log) — updates
-  via `--installpkg` devem funcionar, mas rodar jogos pode exigir o firmware.
-- O `batocera.conf` guarda senha/token do RetroAchievements em texto puro:
-  a app nunca devolve esses valores à UI nem grava o conf bruto localmente.
+```sh
+git clone https://github.com/JonasBrother97/batocera-control.git
+cd batocera-control
+docker compose up -d --build
+```
+
+Open `http://127.0.0.1:8099`. The first screen is a setup assistant asking for
+the console address and, when your install differs, where ROMs, configs and
+saves live.
+
+### From source
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+BATOCERA_CONTROL_DATA=$PWD/data BATOCERA_HOST=192.168.0.181 \
+  .venv/bin/uvicorn main:app --app-dir app --host 0.0.0.0 --port 8099
+```
+
+Runtime dependencies outside Python: OpenSSH (`ssh`/`scp`) and, only when you
+use the SMB source, `smbclient`.
+
+### SSH key
+
+In **Settings → Install key via password** the app writes its public key to the
+box (`/userdata/system/.ssh/authorized_keys` on Batocera 44) and verifies
+passwordless login. After that the password can be discarded.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `BATOCERA_HOST` | `192.168.0.181` | console address |
+| `BATOCERA_USER` / `BATOCERA_PORT` | `root` / `22` | SSH user and port |
+| `BATOCERA_CONTROL_DATA` | `/data` | where the ledger, staging and generated key live |
+| `CONTROL_TOKEN` | empty | when set, every API call needs `X-Control-Token` |
+| `SMB_HOST` / `SMB_SHARE` / `SMB_USER` / `SMB_PASSWORD` | box / `share` / guest | optional SMB source |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
+| `LOG_FORMAT` | `text` | `json` for collectors |
+| `LOG_FILE` | empty | optional rotating file (5 MB × 3) |
+| `LOG_SLOW_MS` | `2000` | requests slower than this log as warnings |
+
+Without `CONTROL_TOKEN` the UI is fully open: run it on your LAN or behind an
+authenticating proxy.
+
+## Portable paths
+
+Nothing assumes a specific layout. Every path is configurable from **Settings**
+and stored in `settings.json` (0600); defaults match a stock Batocera and the
+templates cascade, so changing `userdata` moves everything below it:
+
+| Key | Default |
+| --- | --- |
+| `userdata` | `/userdata` |
+| `roms`, `configs`, `saves` | `{userdata}/roms`, `{userdata}/system/configs`, `{userdata}/saves` |
+| `updates_root` | `{roms}` — where `<console>_update/update` and `/dlc` live |
+| `share_roms` | `roms` — the same tree as seen from an SMB share |
+| `es_features` / `es_systems` | `/usr/share/emulationstation/…` |
+| `rpcs3`, `eden`, `ryujinx` | `{configs}/…` |
+
+## Updates and DLC
+
+- **Sources**: upload, the Batocera's own `userdata`, or an SMB share. The file
+  browser shows breadcrumbs, a single up button and the console's expected
+  folder.
+- **PS3 (RPCS3)**: `.pkg`/`.rap` are installed with `rpcs3 --installpkg` in
+  headless mode, using the same home EmulationStation uses for firmware, then
+  verified by the title directory.
+- **Switch (Eden)**: `.nsp`/`.xci` are unpacked and their `.nca`/`.tik` copied
+  into the emulator's `registered` folder.
+- **PS3 title updates from Sony**: search by title ID (Rusty-PSN style), with
+  SHA-1 verification and a one-click "download for every PS3 game"; files land
+  in `roms/ps3_update/update`.
+- **Already installed is skipped**: the batch compares the file hash and, for
+  Switch, the files already in the emulator before copying.
+
+Installed titles and their real names (read from `PARAM.SFO`) are listed next to
+the install actions.
+
+## Presets
+
+Each preset is a recipe with its own configuration, opened by the gear icon:
+
+- **Install folder** — anywhere under `userdata`, `/mnt` or `/media`.
+- **EmulationStation entry** — Ports menu, hidden, or a custom launcher path.
+- **Arguments and environment** — exported in the generated launcher.
+- **Clone Hero** also exposes the songs folder (migrated, not lost) and a
+  download URL.
+
+Updates are GitHub-release based, verified by hash and kept with a `.bak` of the
+previous version. The preset is detected even when installed by hand, and the
+detected folder can be adopted.
 
 ## Logs
 
-- **Padrão**: uma linha por requisição no **stdout**, em texto, com request id,
-  método, rota, status, duração e IP. Nada de log de framework duplicado.
-- **`LOG_FORMAT=json`**: mesma informação em JSON, uma linha por evento
-  (`ts, level, logger, msg, req, ...campos`), pronto para Loki/Vector/CloudWatch.
-- **`LOG_LEVEL`**: `debug|info|warning|error` (debug inclui cada comando SSH e o
-  motivo de falhas).
-- **`LOG_FILE=/data/app.log`**: opcional; grava também em arquivo rotativo
-  (5 MB × 3), útil quando roda fora de container/systemd com journald.
-- **`LOG_SLOW_MS=2000`**: requisições acima disso viram `slow request` em WARNING;
-  `5xx` sempre em ERROR com stack trace.
-- **Auditoria**: ações de negócio (config aplicada, instalação, rollback, power,
-  preset, updates PSN) vão para o log (`logger=batocera.audit`) **e** para o
-  ledger em SQLite que a aba Histórico mostra.
-- **Segredos são redigidos** antes de escrever: `password`, `token`, `secret`,
-  `*key=...`, `--password ...` e chaves SSH aparecem como `***`.
+One line per request with a request id, status, duration and client; business
+actions go to a second logger. `LOG_FORMAT=json` produces structured lines for
+Loki/Vector/CloudWatch, `LOG_FILE` adds a rotating file, and secrets
+(`password`, `token`, `*key=`, SSH keys) are redacted before writing.
 
-Exemplo (texto):
+## Tests
 
-```
-2026-12-14T11:20:33-0300 INFO    batocera.access        req=ba9c9d8c request method=GET path=/api/system/info status=200 ms=81.2 ip=192.168.0.50
-2026-12-14T11:20:35-0300 WARN    batocera.access        slow request method=POST path=/api/config/apply status=200 ms=1310.3 ip=192.168.0.50
-2026-12-14T11:20:35-0300 INFO    batocera.audit         config detail=resolution (backup batocera.conf.bak.20261214-112035.aa11bb)
+```sh
+python -m unittest discover -s tests -v
+ruff check app tests && ruff format --check app tests
 ```
 
-## Portabilidade (roda em qualquer setup)
+CI runs the same checks on every push and pull request, builds the image, and
+publishes `docker.io/jonasbrother97/batocera-control` on `v*` tags (semver).
 
-Nada assume o homelab: tudo que toca o Batocera passa por caminhos
-configuráveis, com default de uma instalação limpa.
+## Known limits
 
-- **Settings** (botão no topo) guarda: endereço/porta/usuário e autenticação
-  (chave ou senha), SMB opcional, e os caminhos.
-- **Caminhos** (`/api/settings/paths`): `userdata`, `roms`, `configs`, `saves`,
-  `updates_root` (onde ficam `*_update`), `share_roms` (pasta dentro do share),
-  `es_features.cfg`, `es_systems.cfg`, `shaders`, `decorations`, `imports`,
-  `agent_dir`, árvores por emulador (`rpcs3`, `eden`, `ryujinx`). Os valores
-  aceitam template com outras chaves: `roms = "{userdata}/roms"`.
-- Mudar `userdata` reposiciona **tudo** que é derivado dele (roms, configs,
-  saves, conf, logs) de uma vez; "Restore defaults" volta ao padrão.
-- **Primeira execução**: sem `settings.json`, a app abre o assistente já
-  preenchido com os defaults, para informar endereço e, se preciso, os caminhos.
-- Nada é gravado no `settings.json` além do necessário (0600), e caminhos
-  customizados aparecem como "custom" na tela.
+- Automated installers exist for RPCS3 and Switch (Eden); the other consoles
+  are discoverable but install from the emulator's own UI.
+- PS3 title updates come from Sony; **DLC** is not served there and must be
+  provided as a file.
+- RPCS3 needs firmware installed on the box before games run.
+- The app drives one Batocera box per instance.
 
-## Rodar local (desktop)
+## Credits
 
-```bash
-docker compose up -d --build     # http://localhost:8099
-# ou sem Docker:
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-BATOCERA_CONTROL_DATA=$PWD/data BATOCERA_HOST=192.168.0.181 \
-  .venv/bin/uvicorn main:app --app-dir app --host 127.0.0.1 --port 8099
-```
-
-1. Abra a app → **Conexão** → informe a senha atual da caixa (padrão
-   `root`/`linux`, se nunca trocada) → **Instalar chave via senha**.
-2. As telas Sistema/Configuração/Biblioteca passam a operar por chave.
-
-Defina `CONTROL_TOKEN` para exigir token (`X-Control-Token`) em toda a API.
-Sem token, use **só na LAN**.
-
-## Testes
-
-```bash
-python3 -m unittest discover -s tests   # parsers (PKG/PFS0/SFO) + conf/redação
-```
-
-Integração foi testada contra a caixa real: descoberta completa, chave SSH,
-redação de segredos, apply+backup+rollback de config, upload+install+rollback
-RPCS3 (PKG sintético inválido → `staged-unverified`, esperado), Switch
-(NSP sintético → cópia no `registered` do Eden → rollback limpo), fetch SMB
-do DLC real do MK8 (install → detecção de já-instalado → rollback) e leitura
-do header PFS0 real do update de 4,86 GB do MK8 (8 entries, tamanhos exatos).
-O parser PFS0/HFS0 segue a spec do hactool (string table separada).
-
-## Limitações honestas / próximos passos
-
-- [ ] Testar com `.pkg` real do PS3 (só sintéticos foram usados):
-  confirmar que o RPCS3 sai do `--installpkg` sem diálogo pendente em
-  pacote válido. O fetch SMB foi testado com o DLC real do MK8
-  (124 KB → Eden → rollback); o update de 4,86 GB só foi listado no scan.
-- [ ] Otimização: quando o SMB é a própria caixa, extrair `.nca` on-box
-  via SSH em vez de baixar+reenviar o arquivo inteiro.
-- [ ] Aplicar resolução de verdade uma vez (testado só leitura + gravação
-  de config): conferir comportamento na TV e o restart do ES.
-- [ ] Fase 2: ligar/desligar patches do RPCS3 (`patch.yml` + `games.yml`)
-  e `.pnach` do PCSX2 pela UI (hoje: inventário).
-- [ ] Deploy no Talos: build/push da imagem, `deploy/talos/` (manifests
-  prontos, **não aplicados**), registrar namespace no AppProject
-  `apps`/ApplicationSet do homelab, rota `batocera.coisas.ovh`.
-  SSO/Authentik fica pra depois das migrações, como no restante do lab.
-- [ ] Trocar a senha padrão `linux` do SSH na caixa (a chave dispensa a senha).
+The interface follows the [unslop](https://github.com/heydamir/unslop) method by
+Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), CC BY 4.0.

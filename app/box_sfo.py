@@ -1,6 +1,7 @@
 """Runs ON THE BOX: print TITLE_ID/TITLE from PS3_GAME/PARAM.SFO inside an ISO."""
-import sys
+
 import os
+import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import iso9660

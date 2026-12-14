@@ -5,6 +5,7 @@ Metadata: https://a0.ww.np.dl.playstation.net/tpl/np/<TITLEID>/<TITLEID>-ver.xml
 The PKG sha1sum is computed over the file minus its last 0x20 bytes
 (psdevwiki). DLC is NOT served this way (PSN store only).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -51,13 +52,15 @@ def parse_updates_xml(text: str, tid: str) -> dict:
             size = int(pkg.get("size") or 0)
         except ValueError:
             size = 0
-        updates.append({
-            "version": version,
-            "size": size,
-            "sha1": (pkg.get("sha1sum") or "").lower(),
-            "url": url,
-            "ps3_system_ver": pkg.get("ps3_system_ver"),
-        })
+        updates.append(
+            {
+                "version": version,
+                "size": size,
+                "sha1": (pkg.get("sha1sum") or "").lower(),
+                "url": url,
+                "ps3_system_ver": pkg.get("ps3_system_ver"),
+            }
+        )
     updates.sort(key=lambda u: _version_key(u["version"]))
     return {"title_id": tid, "title": title, "updates": updates}
 
@@ -70,18 +73,20 @@ def fetch_updates(tid: str) -> dict:
             text = r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return {"title_id": tid, "title": None, "updates": [],
-                    "note": "not found on Sony servers (wrong region or no updates)"}
+            return {
+                "title_id": tid,
+                "title": None,
+                "updates": [],
+                "note": "not found on Sony servers (wrong region or no updates)",
+            }
         raise
     return parse_updates_xml(text, tid)
 
 
-def download(url: str, dest: Path, expected_sha1: str | None = None,
-             timeout: int = 3600) -> dict:
+def download(url: str, dest: Path, expected_sha1: str | None = None, timeout: int = 3600) -> dict:
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, context=_CTX, timeout=timeout) as r, \
-            open(dest, "wb") as out:
+    with urllib.request.urlopen(req, context=_CTX, timeout=timeout) as r, open(dest, "wb") as out:
         while chunk := r.read(1024 * 1024):
             out.write(chunk)
     sha1_ok = None

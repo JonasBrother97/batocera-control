@@ -5,6 +5,7 @@ Updates screen can show a real Title ID for discs the Batocera-side
 games.yml doesn't know about. Deliberately tiny: parses the Primary/Supplementary
 Volume Descriptors at 16*2048, walks directory records, no Rock Ridge, no UDF.
 """
+
 from __future__ import annotations
 
 import struct
@@ -34,7 +35,7 @@ def _parse_vd(f, lba: int) -> tuple[str, int, int] | None:
     vtype = sec[0]
     if vtype not in (1, 2):  # primary or supplementary (Joliet)
         return vtype, 0, 0  # type 255 = terminator
-    root = sec[156:156 + 34]
+    root = sec[156 : 156 + 34]
     root_lba = struct.unpack("<I", root[2:6])[0]
     root_size = struct.unpack("<I", root[10:14])[0]
     return vtype, root_lba, root_size
@@ -50,14 +51,14 @@ def list_dir(f, lba: int, size: int) -> list[IsoEntry]:
         if length == 0:
             pos = (pos // SECTOR + 1) * SECTOR
             continue
-        rec = data[pos:pos + length]
+        rec = data[pos : pos + length]
         if len(rec) < 33:
             break
         ext_lba = struct.unpack("<I", rec[2:6])[0]
         ext_size = struct.unpack("<I", rec[10:14])[0]
         flags = rec[25]
         name_len = rec[32]
-        raw = rec[33:33 + name_len]
+        raw = rec[33 : 33 + name_len]
         if name_len == 1 and raw in (b"\x00", b"\x01"):
             pos += length
             continue  # "." / ".."

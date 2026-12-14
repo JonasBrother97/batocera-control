@@ -13,6 +13,7 @@
     data starts at 16 + num*entry_size + string_table_size.
 - PARAM.SFO: minimal reader for TITLE_ID / TITLE / APP_VER / VERSION.
 """
+
 from __future__ import annotations
 
 import re
@@ -69,8 +70,7 @@ def _parse_pfs0_header(f) -> list[ContainerEntry]:
         raw.append((offset, size, str_off))
     strtab = f.read(strtab_size)
     header_size = 16 + num * 24 + strtab_size
-    return [ContainerEntry(_cstr(strtab, so), header_size + off, size)
-            for off, size, so in raw]
+    return [ContainerEntry(_cstr(strtab, so), header_size + off, size) for off, size, so in raw]
 
 
 def _parse_hfs0_at(f, base: int) -> tuple[list[ContainerEntry], int]:
@@ -87,8 +87,7 @@ def _parse_hfs0_at(f, base: int) -> tuple[list[ContainerEntry], int]:
         raw.append((offset, size, str_off))
     strtab = f.read(strtab_size)
     header_size = 16 + num * 64 + strtab_size
-    entries = [ContainerEntry(_cstr(strtab, so), base + header_size + off, size)
-               for off, size, so in raw]
+    entries = [ContainerEntry(_cstr(strtab, so), base + header_size + off, size) for off, size, so in raw]
     return entries, header_size
 
 
@@ -154,15 +153,15 @@ def parse_sfo(data: bytes) -> dict[str, str]:
         if idx + 16 > len(data):
             break
         # Index entry: u16 key_offset, u16 data_fmt, u32 data_len, u32 data_max, u32 data_offset
-        key_rel, fmt, vlen = struct.unpack("<HHI", data[idx:idx + 8])
-        data_rel = struct.unpack("<I", data[idx + 12:idx + 16])[0]
+        key_rel, fmt, vlen = struct.unpack("<HHI", data[idx : idx + 8])
+        data_rel = struct.unpack("<I", data[idx + 12 : idx + 16])[0]
         k_start = key_off + key_rel
         k_end = data.find(b"\x00", k_start)
         if k_end < 0:
             continue
         key = data[k_start:k_end].decode("utf-8", "replace")
         v_start = data_off + data_rel
-        raw = data[v_start:v_start + vlen]
+        raw = data[v_start : v_start + vlen]
         if fmt in (0x0200, 0x0204):  # UTF-8 (with/without NUL padding)
             out[key] = raw.rstrip(b"\x00").decode("utf-8", "replace")
         elif fmt == 0x0004 and len(raw) >= 4:  # u32 LE

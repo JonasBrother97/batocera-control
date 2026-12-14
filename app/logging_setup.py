@@ -9,6 +9,7 @@ Environment:
   LOG_FORMAT  text|json                  (default: text; json for collectors)
   LOG_FILE    absolute path              (optional; rotates at 5 MB x 3)
 """
+
 from __future__ import annotations
 
 import contextvars
@@ -24,15 +25,17 @@ request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id
 
 _SECRET_PATTERNS = [
     # key=value / "key": "value" where the key looks like a credential
-    (re.compile(r"(?i)([\w.\-]*(?:password|passwd|token|secret|key|klicensee|authorization))"
-                r"([\"']?\s*[:=]\s*[\"']?)([^\s\"',;]+)"),
-     lambda m: f"{m.group(1)}{m.group(2)}***"),
+    (
+        re.compile(
+            r"(?i)([\w.\-]*(?:password|passwd|token|secret|key|klicensee|authorization))"
+            r"([\"']?\s*[:=]\s*[\"']?)([^\s\"',;]+)"
+        ),
+        lambda m: f"{m.group(1)}{m.group(2)}***",
+    ),
     # ssh public keys in logs
-    (re.compile(r"(ssh-ed25519\s+AAAA)[A-Za-z0-9+/=]+"),
-     lambda m: f"{m.group(1)}***"),
+    (re.compile(r"(ssh-ed25519\s+AAAA)[A-Za-z0-9+/=]+"), lambda m: f"{m.group(1)}***"),
     # --password value
-    (re.compile(r"(?i)(--password[= ])(\S+)"),
-     lambda m: f"{m.group(1)}***"),
+    (re.compile(r"(?i)(--password[= ])(\S+)"), lambda m: f"{m.group(1)}***"),
 ]
 
 
@@ -51,8 +54,7 @@ class _RedactFilter(logging.Filter):
             if isinstance(record.msg, str):
                 record.msg = redact(record.msg)
             if record.args:
-                record.args = tuple(
-                    redact(a) if isinstance(a, str) else a for a in record.args)
+                record.args = tuple(redact(a) if isinstance(a, str) else a for a in record.args)
         except Exception:
             pass
         return True
@@ -61,8 +63,7 @@ class _RedactFilter(logging.Filter):
 class TextFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         rid = request_id_var.get()
-        base = (f"{self.formatTime(record, '%Y-%m-%dT%H:%M:%S%z')} "
-                f"{record.levelname:<7} {record.name:<22}")
+        base = f"{self.formatTime(record, '%Y-%m-%dT%H:%M:%S%z')} {record.levelname:<7} {record.name:<22}"
         if rid and rid != "-":
             base += f" req={rid[:8]}"
         extra = getattr(record, "fields", None)
@@ -107,8 +108,9 @@ def configure() -> None:
     log_file = os.environ.get("LOG_FILE")
     if log_file:
         Path(log_file).parent.mkdir(parents=True, exist_ok=True)
-        file_handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024,
-                                           backupCount=3, encoding="utf-8")
+        file_handler = RotatingFileHandler(
+            log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
+        )
         file_handler.setFormatter(formatter)
         file_handler.addFilter(_RedactFilter())
         handlers.append(file_handler)
@@ -129,8 +131,9 @@ def configure() -> None:
     logging.getLogger("uvicorn.access").disabled = True  # we log requests ourselves
 
     logging.getLogger("batocera").info(
-        "logging ready", extra={"fields": {"level": level_name.lower(), "format": fmt,
-                                           "file": bool(log_file)}})
+        "logging ready",
+        extra={"fields": {"level": level_name.lower(), "format": fmt, "file": bool(log_file)}},
+    )
 
 
 configure()

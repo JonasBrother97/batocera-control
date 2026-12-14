@@ -21,6 +21,7 @@ Shape of the file:
     </emulator>
   </features>
 """
+
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
@@ -80,8 +81,11 @@ def parse_features(xml_text: str) -> dict:
                 "preset": el.get("preset") or "",
                 "preset_params": el.get("preset-parameters") or "",
                 "requires": el.get("requires") or "",
-                "choices": [{"label": ch.get("name") or ch.get("value"), "value": ch.get("value")}
-                            for ch in el.findall("choice") if ch.get("value") is not None],
+                "choices": [
+                    {"label": ch.get("name") or ch.get("value"), "value": ch.get("value")}
+                    for ch in el.findall("choice")
+                    if ch.get("value") is not None
+                ],
             }
 
     global_features = []
@@ -113,8 +117,13 @@ def parse_features(xml_text: str) -> dict:
         if name:
             emu_blocks[name] = {"own": own, "systems": per_sys}
 
-    return {"shared": shared, "global": global_features, "systems": systems,
-            "emu_blocks": emu_blocks, "emulators": [n for n in emulator_names if n]}
+    return {
+        "shared": shared,
+        "global": global_features,
+        "systems": systems,
+        "emu_blocks": emu_blocks,
+        "emulators": [n for n in emulator_names if n],
+    }
 
 
 def parse_systems_cfg(xml_text: str) -> dict[str, list[str]]:
@@ -133,7 +142,6 @@ def parse_systems_cfg(xml_text: str) -> dict[str, list[str]]:
 
 def for_system(schema: dict, system: str, emulators: list[str]) -> list[dict]:
     """Features EmulationStation would show under ADVANCED SYSTEM OPTIONS."""
-    shared = schema["shared"]
     emu_blocks = schema.get("emu_blocks", {})
     out: list[dict] = []
     seen: set[str] = set()
@@ -162,11 +170,32 @@ def fallback_schema(conf_keys: list[str]) -> list[dict]:
     out = []
     for key in conf_keys:
         name = key.split(".")[-1]
-        preset = "switchauto" if name in {
-            "rewind", "autosave", "integerscale", "smooth", "hud",
-            "retroachievements", "netplay", "bezel_stretch",
-        } else ""
-        out.append({"key": key, "label": name.replace("_", " ").title(), "group": "",
-                    "submenu": "", "description": "", "choices": [], "preset": preset,
-                    "preset_params": "", "requires": ""})
+        preset = (
+            "switchauto"
+            if name
+            in {
+                "rewind",
+                "autosave",
+                "integerscale",
+                "smooth",
+                "hud",
+                "retroachievements",
+                "netplay",
+                "bezel_stretch",
+            }
+            else ""
+        )
+        out.append(
+            {
+                "key": key,
+                "label": name.replace("_", " ").title(),
+                "group": "",
+                "submenu": "",
+                "description": "",
+                "choices": [],
+                "preset": preset,
+                "preset_params": "",
+                "requires": "",
+            }
+        )
     return out

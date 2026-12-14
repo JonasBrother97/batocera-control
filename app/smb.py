@@ -10,6 +10,7 @@ Layout discovered on the user's share:
   roms/switch_update/dlc/*.nsp
 PS3 packages (.pkg/.rap) are expected under similar update folders.
 """
+
 from __future__ import annotations
 
 import os
@@ -27,8 +28,17 @@ FETCH_EXTS = UPDATE_EXTS + (".cia", ".vpk", ".zip")
 # Directories never descended during scan (game roms, saves, bios and
 # emulator config trees are large and are not update/DLC sources).
 _SKIP_PATHS = {
-    "roms/switch", "system", "bios", "saves", "screenshots", "themes",
-    "decorations", "music", "recordings", "kodi", "tmpf",
+    "roms/switch",
+    "system",
+    "bios",
+    "saves",
+    "screenshots",
+    "themes",
+    "decorations",
+    "music",
+    "recordings",
+    "kodi",
+    "tmpf",
 }
 
 
@@ -36,7 +46,7 @@ _SKIP_PATHS = {
 class SmbConfig:
     host: str = ""
     share: str = "share"
-    user: str = ""       # empty = guest
+    user: str = ""  # empty = guest
     password: str = ""
 
 
@@ -80,8 +90,7 @@ def _parse_ls(out: str) -> list[dict]:
         name = m.group(1).strip()
         if name in (".", ".."):
             continue
-        entries.append({"name": name, "is_dir": m.group(2) == "D",
-                        "size": int(m.group(3))})
+        entries.append({"name": name, "is_dir": m.group(2) == "D", "size": int(m.group(3))})
     return entries
 
 
@@ -132,7 +141,7 @@ def _walk_prefix(cfg: SmbConfig, prefix: str, max_depth: int = 3) -> list[dict]:
         for e in entries:
             if e["name"] in ("gamelist.xml", "_info.txt"):
                 continue
-            rel = e["path"][len(prefix):].strip("/")
+            rel = e["path"][len(prefix) :].strip("/")
             parts = rel.split("/") if rel else []
             if e["is_dir"]:
                 # update/<GameFolder> and dlc/<GameFolder> are the packages.
@@ -177,7 +186,8 @@ def scan(cfg: SmbConfig, max_depth: int = 4, cap: int = 300) -> list[dict]:
                 if depth < max_depth and e["path"] not in _SKIP_PATHS:
                     queue.append((e["path"], depth + 1))
             elif e["name"].lower().endswith(generic_exts) or (
-                    e["name"].lower().endswith(".zip") and "_update/" in e["path"]):
+                e["name"].lower().endswith(".zip") and "_update/" in e["path"]
+            ):
                 add({**e, "kind": "file"})
     found.sort(key=lambda f: f["path"])
     return found[:cap]
@@ -190,8 +200,7 @@ def fetch(cfg: SmbConfig, remote_path: str, dest: Path, timeout: int = 3600) -> 
     parent = "/".join(remote_path.split("/")[:-1])
     name = remote_path.split("/")[-1]
     dest.parent.mkdir(parents=True, exist_ok=True)
-    cmds = (f"cd {_q(parent)}; get {_q(name)} {_q(str(dest))}" if parent
-            else f"get {_q(name)} {_q(str(dest))}")
+    cmds = f"cd {_q(parent)}; get {_q(name)} {_q(str(dest))}" if parent else f"get {_q(name)} {_q(str(dest))}"
     _smbclient(cfg, cmds, timeout=timeout)
     if not dest.exists():
         raise RuntimeError("smbclient get did not produce a local file")

@@ -8,11 +8,11 @@ Auth modes:
 - password: SSH_ASKPASS with a temp script under /data/tmp (0700 dir),
   used only for the one-time key install and as fallback.
 """
+
 from __future__ import annotations
 
 import os
 import subprocess
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,19 +40,27 @@ def ensure_keypair() -> tuple[Path, Path]:
     pub = SSH_DIR / "id_ed25519.pub"
     if not priv.exists():
         subprocess.run(
-            ["ssh-keygen", "-t", "ed25519", "-N", "", "-f", str(priv),
-             "-C", "batocera-control"],
-            check=True, capture_output=True, timeout=30,
+            ["ssh-keygen", "-t", "ed25519", "-N", "", "-f", str(priv), "-C", "batocera-control"],
+            check=True,
+            capture_output=True,
+            timeout=30,
         )
         priv.chmod(0o600)
     return priv, pub
 
 
 def _base_ssh_args(conn: Connection, password: bool) -> tuple[list[str], dict]:
-    args = ["ssh", "-p", str(conn.port),
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
-            "-o", "ConnectTimeout=10"]
+    args = [
+        "ssh",
+        "-p",
+        str(conn.port),
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+        "-o",
+        "ConnectTimeout=10",
+    ]
     env = dict(os.environ)
     if password:
         TMP_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -62,32 +70,46 @@ def _base_ssh_args(conn: Connection, password: bool) -> tuple[list[str], dict]:
         env["SSH_ASKPASS"] = str(askpass)
         env["SSH_ASKPASS_REQUIRE"] = "force"
         env["BATOCERA_SSH_PASSWORD"] = conn.password
-        args += ["-o", "BatchMode=no",
-                 "-o", "PreferredAuthentications=password",
-                 "-o", "PubkeyAuthentication=no"]
+        args += [
+            "-o",
+            "BatchMode=no",
+            "-o",
+            "PreferredAuthentications=password",
+            "-o",
+            "PubkeyAuthentication=no",
+        ]
     else:
         priv, _ = ensure_keypair()
         args += ["-i", str(priv), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"]
     return args, env
 
 
-def run(conn: Connection, remote_cmd: str, timeout: int = 60,
-        password: bool = False) -> tuple[int, str, str]:
+def run(conn: Connection, remote_cmd: str, timeout: int = 60, password: bool = False) -> tuple[int, str, str]:
     args, env = _base_ssh_args(conn, password)
     args += [f"{conn.user}@{conn.host}", remote_cmd]
-    proc = subprocess.run(args, capture_output=True, text=True,
-                          timeout=timeout, env=env)
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env=env)
     return proc.returncode, proc.stdout, proc.stderr
 
 
 def scp_upload(conn: Connection, local: Path, remote: str, timeout: int = 1800) -> None:
     priv, _ = ensure_keypair()
-    args = ["scp", "-P", str(conn.port),
-            "-o", "BatchMode=yes",
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
-            "-i", str(priv), "-o", "IdentitiesOnly=yes",
-            str(local), f"{conn.user}@{conn.host}:{remote}"]
+    args = [
+        "scp",
+        "-P",
+        str(conn.port),
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+        "-i",
+        str(priv),
+        "-o",
+        "IdentitiesOnly=yes",
+        str(local),
+        f"{conn.user}@{conn.host}:{remote}",
+    ]
     proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(f"scp failed: {proc.stderr.strip()[-500:]}")
@@ -96,12 +118,23 @@ def scp_upload(conn: Connection, local: Path, remote: str, timeout: int = 1800) 
 def scp_download(conn: Connection, remote: str, local: Path, timeout: int = 1800) -> None:
     priv, _ = ensure_keypair()
     local.parent.mkdir(parents=True, exist_ok=True)
-    args = ["scp", "-P", str(conn.port),
-            "-o", "BatchMode=yes",
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-o", f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
-            "-i", str(priv), "-o", "IdentitiesOnly=yes",
-            f"{conn.user}@{conn.host}:{remote}", str(local)]
+    args = [
+        "scp",
+        "-P",
+        str(conn.port),
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+        "-i",
+        str(priv),
+        "-o",
+        "IdentitiesOnly=yes",
+        f"{conn.user}@{conn.host}:{remote}",
+        str(local),
+    ]
     proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
         raise RuntimeError(f"scp download failed: {proc.stderr.strip()[-500:]}")
@@ -135,6 +168,8 @@ def install_public_key(conn: Connection) -> str:
     # Verify passwordless login works.
     rc, out, err = run(conn, "echo KEY_OK", timeout=15)
     if "KEY_OK" not in out:
-        raise RuntimeError("key installed but passwordless login failed; "
-                           "check whether dropbear reads authorized_keys (README Phase 0)")
+        raise RuntimeError(
+            "key installed but passwordless login failed; "
+            "check whether dropbear reads authorized_keys (README Phase 0)"
+        )
     return "Key installed and passwordless login confirmed."

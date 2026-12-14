@@ -7,6 +7,7 @@ This module:
 - edits only explicitly requested keys, preserving every other line,
 - is pure stdlib so it is unit-testable without SSH.
 """
+
 from __future__ import annotations
 
 import re

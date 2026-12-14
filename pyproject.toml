@@ -1,0 +1,17 @@
+[project]
+name = "batocera-control"
+version = "0.1.0"
+description = "Control a Batocera box from the browser: settings, resolution, update/DLC installs and extras."
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 110
+
+[tool.ruff.lint]
+# E501 is ignored: the backend embeds long shell/HTML strings on purpose.
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]

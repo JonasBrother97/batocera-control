@@ -1,4 +1,5 @@
 """SQLite ledger: installs, config backups/changes, staging uploads."""
+
 from __future__ import annotations
 
 import json
@@ -58,66 +59,77 @@ class Store:
                 "INSERT INTO installs (ts, platform, title_id, game, filename, "
                 "sha256, size, status, detail, remote_files, staging) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (time.time(), kw.get("platform", ""), kw.get("title_id"),
-                 kw.get("game"), kw.get("filename"), kw.get("sha256"),
-                 kw.get("size"), kw.get("status", ""), kw.get("detail"),
-                 json.dumps(kw.get("remote_files") or []), kw.get("staging")),
+                (
+                    time.time(),
+                    kw.get("platform", ""),
+                    kw.get("title_id"),
+                    kw.get("game"),
+                    kw.get("filename"),
+                    kw.get("sha256"),
+                    kw.get("size"),
+                    kw.get("status", ""),
+                    kw.get("detail"),
+                    json.dumps(kw.get("remote_files") or []),
+                    kw.get("staging"),
+                ),
             )
             return int(cur.lastrowid)
 
     def update_install(self, install_id: int, **kw) -> None:
-        cols = {k: v for k, v in kw.items()
-                if k in ("status", "detail", "remote_files", "title_id", "game")}
+        cols = {k: v for k, v in kw.items() if k in ("status", "detail", "remote_files", "title_id", "game")}
         if "remote_files" in cols:
             cols["remote_files"] = json.dumps(cols["remote_files"] or [])
         if not cols:
             return
         sets = ", ".join(f"{k}=?" for k in cols)
         with _LOCK, self.conn:
-            self.conn.execute(f"UPDATE installs SET {sets} WHERE id=?",
-                              (*cols.values(), install_id))
+            self.conn.execute(f"UPDATE installs SET {sets} WHERE id=?", (*cols.values(), install_id))
 
     def get_install(self, install_id: int) -> dict | None:
-        row = self.conn.execute("SELECT * FROM installs WHERE id=?",
-                                (install_id,)).fetchone()
+        row = self.conn.execute("SELECT * FROM installs WHERE id=?", (install_id,)).fetchone()
         return self._row(row) if row else None
 
     def find_by_sha(self, platform: str, sha256: str) -> dict | None:
         row = self.conn.execute(
             "SELECT * FROM installs WHERE platform=? AND sha256=? ORDER BY id DESC LIMIT 1",
-            (platform, sha256)).fetchone()
+            (platform, sha256),
+        ).fetchone()
         return self._row(row) if row else None
 
     def list_installs(self, limit: int = 100) -> list[dict]:
-        rows = self.conn.execute(
-            "SELECT * FROM installs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        rows = self.conn.execute("SELECT * FROM installs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [self._row(r) for r in rows]
 
     def add_event(self, kind: str, detail: str) -> None:
         with _LOCK, self.conn:
-            self.conn.execute("INSERT INTO events (ts, kind, detail) VALUES (?,?,?)",
-                              (time.time(), kind, detail))
+            self.conn.execute(
+                "INSERT INTO events (ts, kind, detail) VALUES (?,?,?)", (time.time(), kind, detail)
+            )
 
     def list_events(self, limit: int = 100) -> list[dict]:
-        rows = self.conn.execute(
-            "SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-        return [{"id": r["id"], "ts": r["ts"], "kind": r["kind"], "detail": r["detail"]}
-                for r in rows]
+        rows = self.conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [{"id": r["id"], "ts": r["ts"], "kind": r["kind"], "detail": r["detail"]} for r in rows]
 
-    def add_extra(self, kind: str, name: str, version: str = "", sha256: str = "",
-                  detail: str = "", paths: list | None = None,
-                  status: str = "installed") -> int:
+    def add_extra(
+        self,
+        kind: str,
+        name: str,
+        version: str = "",
+        sha256: str = "",
+        detail: str = "",
+        paths: list | None = None,
+        status: str = "installed",
+    ) -> int:
         with _LOCK, self.conn:
             cur = self.conn.execute(
                 "INSERT INTO extras (ts, kind, name, version, sha256, detail, paths, status) "
                 "VALUES (?,?,?,?,?,?,?,?)",
-                (time.time(), kind, name, version, sha256, detail,
-                 json.dumps(paths or []), status))
+                (time.time(), kind, name, version, sha256, detail, json.dumps(paths or []), status),
+            )
             return int(cur.lastrowid)
 
     def list_extras(self, limit: int = 100) -> list[dict]:
-        rows = self.conn.execute(
-            "SELECT * FROM extras ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        rows = self.conn.execute("SELECT * FROM extras ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         out = []
         for r in rows:
             d = dict(r)
@@ -137,8 +149,7 @@ class Store:
 
     def set_extra_status(self, extra_id: int, status: str, detail: str = "") -> None:
         with _LOCK, self.conn:
-            self.conn.execute("UPDATE extras SET status=?, detail=? WHERE id=?",
-                              (status, detail, extra_id))
+            self.conn.execute("UPDATE extras SET status=?, detail=? WHERE id=?", (status, detail, extra_id))
 
     @staticmethod
     def _row(r: sqlite3.Row) -> dict:

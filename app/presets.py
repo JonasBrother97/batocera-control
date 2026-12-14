@@ -13,12 +13,13 @@ paths, so a preset can live outside Ports and even stay hidden.
       "extra": {}                                   # per-app extras (e.g. songs)
     }
 """
+
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-from paths import DATA_DIR, SETTINGS_FILE, get as pget
+from paths import DATA_DIR, SETTINGS_FILE
+from paths import get as pget
 
 MODES = ("ports", "none", "custom")
 
@@ -66,8 +67,7 @@ def config(slug: str) -> dict:
     return base
 
 
-def launcher_path(slug: str, cfg: dict | None = None,
-                  launcher_name: str = "") -> str:
+def launcher_path(slug: str, cfg: dict | None = None, launcher_name: str = "") -> str:
     """Empty string means 'no launcher' (hidden)."""
     cfg = cfg or config(slug)
     mode = cfg["launcher_mode"]

@@ -5,6 +5,7 @@ can be overridden from the app's Settings and persisted in settings.json.
 Templates may reference other entries in braces, e.g.
 "roms": "{userdata}/roms".
 """
+
 from __future__ import annotations
 
 import json

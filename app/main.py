@@ -9,6 +9,7 @@ Talks to a Batocera box over SSH/SCP (key auth preferred):
   user-provided .nsp/.xci files into the emulator's registered dir.
 No content is downloaded from third parties; uploads are user-provided.
 """
+
 from __future__ import annotations
 
 import base64
@@ -22,25 +23,25 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
-
 import conf as conf_mod
-from logging_setup import access_log, audit, log
 import extras as extras_mod
 import features as features_mod
-import parsers
 import logging_setup
+import parsers
 import paths
 import presets
 import psn_updates
 import smb as smb_mod
 import ssh_exec
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from logging_setup import access_log, audit, log
+from pydantic import BaseModel
 from smb import SmbConfig
 from ssh_exec import Connection
 from store import Store
+from version import VERSION
 
 DATA_DIR = Path(os.environ.get("BATOCERA_CONTROL_DATA", "/data"))
 STAGING_DIR = DATA_DIR / "staging"
@@ -54,7 +55,6 @@ conn = Connection(
     user=os.environ.get("BATOCERA_USER", "root"),
     port=int(os.environ.get("BATOCERA_PORT", "22")),
 )
-
 
 
 # --------------------------------------------------------------- locations
@@ -108,9 +108,12 @@ smb_cfg = SmbConfig(
 
 
 def effective_smb() -> SmbConfig:
-    return SmbConfig(host=smb_cfg.host or conn.host,
-                     share=smb_cfg.share or "share",
-                     user=smb_cfg.user, password=smb_cfg.password)
+    return SmbConfig(
+        host=smb_cfg.host or conn.host,
+        share=smb_cfg.share or "share",
+        user=smb_cfg.user,
+        password=smb_cfg.password,
+    )
 
 
 def load_settings() -> None:
@@ -133,23 +136,40 @@ def load_settings() -> None:
 
 def save_settings() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps({
-        "host": conn.host, "user": conn.user, "port": conn.port,
-        "auth": conn.auth, "password": conn.password,
-        "smb": {"host": smb_cfg.host, "share": smb_cfg.share,
-                "user": smb_cfg.user, "password": smb_cfg.password},
-    }))
+    SETTINGS_FILE.write_text(
+        json.dumps(
+            {
+                "host": conn.host,
+                "user": conn.user,
+                "port": conn.port,
+                "auth": conn.auth,
+                "password": conn.password,
+                "smb": {
+                    "host": smb_cfg.host,
+                    "share": smb_cfg.share,
+                    "user": smb_cfg.user,
+                    "password": smb_cfg.password,
+                },
+            }
+        )
+    )
     SETTINGS_FILE.chmod(0o600)
 
 
 load_settings()
-log.info("service starting", extra={"fields": {
-    "target": f"{conn.user}@{conn.host}:{conn.port}",
-    "auth": conn.auth,
-    "data": str(DATA_DIR),
-    "token": bool(TOKEN),
-    "settings": SETTINGS_FILE.exists(),
-}})
+log.info(
+    "service starting",
+    extra={
+        "fields": {
+            "version": VERSION,
+            "target": f"{conn.user}@{conn.host}:{conn.port}",
+            "auth": conn.auth,
+            "data": str(DATA_DIR),
+            "token": bool(TOKEN),
+            "settings": SETTINGS_FILE.exists(),
+        }
+    },
+)
 
 
 @app.middleware("http")
@@ -162,8 +182,10 @@ async def request_context(request: Request, call_next):
         response = await call_next(request)
     except Exception:
         elapsed = (time.perf_counter() - started) * 1000
-        access_log.exception("request failed", extra={"fields": {
-            "method": request.method, "path": request.url.path, "ms": round(elapsed, 1)}})
+        access_log.exception(
+            "request failed",
+            extra={"fields": {"method": request.method, "path": request.url.path, "ms": round(elapsed, 1)}},
+        )
         logging_setup.request_id_var.reset(token)
         raise
     elapsed = (time.perf_counter() - started) * 1000
@@ -229,12 +251,13 @@ class PathsIn(BaseModel):
 @app.get("/api/settings")
 def get_settings():
     return {
-        "connection": {"host": conn.host, "port": conn.port, "user": conn.user,
-                       "auth": conn.auth},
+        "connection": {"host": conn.host, "port": conn.port, "user": conn.user, "auth": conn.auth},
         "smb": _smb_public(effective_smb()),
-        "paths": {"defaults": paths.DEFAULT_PATHS,
-                  "effective": paths.effective(),
-                  "custom": paths.is_custom()},
+        "paths": {
+            "defaults": paths.DEFAULT_PATHS,
+            "effective": paths.effective(),
+            "custom": paths.is_custom(),
+        },
         "first_run": not SETTINGS_FILE.exists(),
         "token_required": bool(TOKEN),
     }
@@ -242,8 +265,9 @@ def get_settings():
 
 @app.post("/api/settings/paths")
 def set_settings_paths(body: PathsIn):
-    clean = {k: v.strip() for k, v in (body.paths or {}).items()
-             if k in paths.DEFAULT_PATHS and isinstance(v, str)}
+    clean = {
+        k: v.strip() for k, v in (body.paths or {}).items() if k in paths.DEFAULT_PATHS and isinstance(v, str)
+    }
     paths.save(clean)
     _conf_cache_reset()
     return {"ok": True, "effective": paths.effective(), "custom": paths.is_custom()}
@@ -269,14 +293,17 @@ def _conf_cache_reset() -> None:
 # --------------------------------------------------------------- connection
 @app.get("/api/health")
 def health():
-    return {"ok": True, "service": "batocera-control"}
+    return {"ok": True, "service": "batocera-control", "version": VERSION}
 
 
 @app.get("/api/connection")
 def get_connection():
     _, pub = ssh_exec.ensure_keypair()
     return {
-        "host": conn.host, "user": conn.user, "port": conn.port, "auth": conn.auth,
+        "host": conn.host,
+        "user": conn.user,
+        "port": conn.port,
+        "auth": conn.auth,
         "password_set": bool(conn.password),
         "public_key": pub.read_text().strip() if pub.exists() else "",
         "token_required": bool(TOKEN),
@@ -405,25 +432,25 @@ _features_cache: tuple[str, dict] | None = None
 def _features_schema() -> dict | None:
     """Parse the box's own es_features.cfg (cached until the file changes)."""
     global _features_cache
-    rc, stamp, _ = ssh("stat -c '%Y-%s' /usr/share/emulationstation/es_features.cfg 2>/dev/null",
-                       timeout=20)
+    rc, stamp, _ = ssh("stat -c '%Y-%s' /usr/share/emulationstation/es_features.cfg 2>/dev/null", timeout=20)
     if rc != 0 or not stamp.strip():
         return None
     key = stamp.strip()
     if _features_cache and _features_cache[0] == key:
         return _features_cache[1]
-    rc2, out, _ = ssh("base64 -w0 /usr/share/emulationstation/es_features.cfg 2>/dev/null",
-                      timeout=120)
+    rc2, out, _ = ssh("base64 -w0 /usr/share/emulationstation/es_features.cfg 2>/dev/null", timeout=120)
     if rc2 != 0 or not out.strip():
         return None
     try:
         xml_text = base64.b64decode(out.strip()).decode("utf-8", "replace")
         schema = features_mod.parse_features(xml_text)
         rc3, sys_out, _ = ssh(
-            "base64 -w0 /usr/share/emulationstation/es_systems.cfg 2>/dev/null", timeout=120)
+            "base64 -w0 /usr/share/emulationstation/es_systems.cfg 2>/dev/null", timeout=120
+        )
         if rc3 == 0 and sys_out.strip():
             schema["system_emulators"] = features_mod.parse_systems_cfg(
-                base64.b64decode(sys_out.strip()).decode("utf-8", "replace"))
+                base64.b64decode(sys_out.strip()).decode("utf-8", "replace")
+            )
         else:
             schema["system_emulators"] = {}
     except Exception:
@@ -436,8 +463,7 @@ def _dynamic_options(preset: str) -> list[dict]:
     """Options that must come from the box, not from es_features.cfg."""
     if preset == "videomodes":
         try:
-            outs = _parse_wlr_randr(ssh_or_404(
-                f"{ssh_exec.LABWC_ENV} wlr-randr 2>&1 | head -80", timeout=30))
+            outs = _parse_wlr_randr(ssh_or_404(f"{ssh_exec.LABWC_ENV} wlr-randr 2>&1 | head -80", timeout=30))
             seen, opts = set(), []
             for o in outs:
                 for m in o["modes"]:
@@ -453,12 +479,14 @@ def _dynamic_options(preset: str) -> list[dict]:
         if rc != 0:
             return []
         return [{"label": "None", "value": "none"}] + [
-            {"label": n.strip(), "value": n.strip()} for n in out.splitlines() if n.strip()]
+            {"label": n.strip(), "value": n.strip()} for n in out.splitlines() if n.strip()
+        ]
     if preset == "bezel":
         rc, out, _ = ssh(f"ls -1 {paths.get('decorations')} 2>/dev/null", timeout=20)
         names = [n.strip() for n in out.splitlines() if n.strip()] if rc == 0 else []
         return [{"label": "Default", "value": "default"}] + [
-            {"label": n, "value": n} for n in names if n.lower() not in ("readme.txt",)]
+            {"label": n, "value": n} for n in names if n.lower() not in ("readme.txt",)
+        ]
     if preset == "image":
         return []
     return []
@@ -475,11 +503,19 @@ def config_schema(system: str = "", game: str = ""):
         prefix = (f'{system}["{game}"].' if game else f"{system}.") if system else "global."
         keys = [k for k in current if k.startswith(prefix)]
         feats = features_mod.fallback_schema(keys)
-        return {"source": "conf-fallback", "system": system, "game": game,
-                "features": [{"prefix": prefix, **f} for f in feats], "dynamic": {}}
+        return {
+            "source": "conf-fallback",
+            "system": system,
+            "game": game,
+            "features": [{"prefix": prefix, **f} for f in feats],
+            "dynamic": {},
+        }
 
-    feats = schema["global"] if not system else features_mod.for_system(
-        schema, system, schema.get("system_emulators", {}).get(system, []))
+    feats = (
+        schema["global"]
+        if not system
+        else features_mod.for_system(schema, system, schema.get("system_emulators", {}).get(system, []))
+    )
     if game:
         prefix = f'{system}["{game}"].'
     elif system:
@@ -499,8 +535,14 @@ def config_schema(system: str = "", game: str = ""):
         item["current"] = current.get(item["conf_key"], "")
         out.append(item)
     out.sort(key=lambda f: (f.get("group") or f.get("submenu") or "", f["label"].lower()))
-    return {"source": "es_features", "system": system, "game": game, "features": out,
-            "dynamic": dynamic, "emulators": schema.get("emulators", [])[:80]}
+    return {
+        "source": "es_features",
+        "system": system,
+        "game": game,
+        "features": out,
+        "dynamic": dynamic,
+        "emulators": schema.get("emulators", [])[:80],
+    }
 
 
 @app.get("/api/audio")
@@ -512,8 +554,9 @@ def audio_devices():
             if not ln.strip():
                 continue
             parts = ln.split("\t")
-            devices.append({"id": parts[0].strip(),
-                            "label": (parts[1].strip() if len(parts) > 1 else parts[0].strip())})
+            devices.append(
+                {"id": parts[0].strip(), "label": (parts[1].strip() if len(parts) > 1 else parts[0].strip())}
+            )
     cf = fetch_conf()
     live_volume = None
     rc2, out2, _ = ssh("batocera-audio getSystemVolume 2>/dev/null", timeout=20)
@@ -521,15 +564,20 @@ def audio_devices():
         m = re.search(r"\d+", out2 or "")
         if m:
             live_volume = int(m.group(0))
+
     def _int_or_none(v):
         try:
             return int(v) if v is not None else None
         except ValueError:
             return None
-    return {"devices": devices, "current": cf.get("audio.device"),
-            "volume": _int_or_none(cf.get("audio.volume")),
-            "boost": _int_or_none(cf.get("audio.volume.boost")),
-            "live_volume": live_volume}
+
+    return {
+        "devices": devices,
+        "current": cf.get("audio.device"),
+        "volume": _int_or_none(cf.get("audio.volume")),
+        "boost": _int_or_none(cf.get("audio.volume.boost")),
+        "live_volume": live_volume,
+    }
 
 
 class AudioVolumeIn(BaseModel):
@@ -557,8 +605,13 @@ def audio_set_volume(body: AudioVolumeIn):
     rc, out, err = ssh(f"batocera-audio setSystemVolume {body.volume}", timeout=30)
     live_applied = rc == 0
     live_out = (live_out + (out + err).strip()[-200:]).strip()
-    return {"ok": True, "volume": body.volume, "live_applied": live_applied,
-            "live_output": live_out, "config": result}
+    return {
+        "ok": True,
+        "volume": body.volume,
+        "live_applied": live_applied,
+        "live_output": live_out,
+        "config": result,
+    }
 
 
 # --------------------------------------------------------------- resolutions
@@ -570,11 +623,14 @@ def _parse_wlr_randr(text: str) -> list[dict]:
     for line in text.splitlines():
         m = mode_re.match(line)
         if m and current is not None:
-            current["modes"].append({
-                "mode": m.group(1), "hz": float(m.group(2)),
-                "preferred": "preferred" in m.group(3),
-                "current": "current" in m.group(3),
-            })
+            current["modes"].append(
+                {
+                    "mode": m.group(1),
+                    "hz": float(m.group(2)),
+                    "preferred": "preferred" in m.group(3),
+                    "current": "current" in m.group(3),
+                }
+            )
             continue
         m = output_re.match(line)
         if m and not line.startswith(" "):
@@ -602,12 +658,22 @@ def resolutions():
     rc, out, _ = ssh(f"{env} wlr-randr 2>&1 | head -80", timeout=30)
     outputs = _parse_wlr_randr(out) if rc == 0 else []
     if not outputs:  # fallback: DRM sysfs modes
-        rc2, out2, _ = ssh("cat /sys/class/drm/card0-HDMI-A-1/modes 2>/dev/null; "
-                           "for f in /sys/class/drm/card*-*/status; do grep -l connected $f; done", timeout=30)
+        rc2, out2, _ = ssh(
+            "cat /sys/class/drm/card0-HDMI-A-1/modes 2>/dev/null; "
+            "for f in /sys/class/drm/card*-*/status; do grep -l connected $f; done",
+            timeout=30,
+        )
         modes = sorted(set(out2.splitlines()), reverse=True) if rc2 == 0 else []
-        outputs = [{"output": "HDMI-A-1", "source": "drm-sysfs",
-                    "modes": [{"mode": m, "hz": None, "preferred": m == modes[0] if modes else False,
-                               "current": False} for m in modes]}]
+        outputs = [
+            {
+                "output": "HDMI-A-1",
+                "source": "drm-sysfs",
+                "modes": [
+                    {"mode": m, "hz": None, "preferred": m == modes[0] if modes else False, "current": False}
+                    for m in modes
+                ],
+            }
+        ]
     cf = ConfFile_cached()
     return {
         "outputs": outputs,
@@ -655,8 +721,8 @@ def write_conf(cf: conf_mod.ConfFile, reason: str) -> str:
     remote_new = "/tmp/batocera.conf.new"
     ssh_exec.scp_upload(conn, tmp_local, remote_new, timeout=60)
     rc, out, err = ssh(
-        f"cp -a {CONF()} {backup} && "
-        f"cp {remote_new} {CONF()} && rm -f {remote_new} && echo BACKUP:{backup}")
+        f"cp -a {CONF()} {backup} && cp {remote_new} {CONF()} && rm -f {remote_new} && echo BACKUP:{backup}"
+    )
     if rc != 0 or "BACKUP:" not in out:
         raise HTTPException(502, f"failed to write batocera.conf: {(err or out).strip()[-300:]}")
     try:
@@ -710,13 +776,13 @@ class RollbackIn(BaseModel):
 
 @app.post("/api/config/rollback")
 def rollback_config(body: RollbackIn):
-    if not re.fullmatch(re.escape(os.path.dirname(CONF())) + r"/batocera\.conf\.bak\.[\w.\-]+", body.backup) \
-            or ".." in body.backup:
+    if (
+        not re.fullmatch(re.escape(os.path.dirname(CONF())) + r"/batocera\.conf\.bak\.[\w.\-]+", body.backup)
+        or ".." in body.backup
+    ):
         raise HTTPException(400, "invalid backup")
     suffix = _backup_suffix()
-    rc, out, err = ssh(
-        f"cp -a {CONF()} {CONF()}.bak.{suffix} && "
-        f"cp {body.backup} {CONF()} && echo OK")
+    rc, out, err = ssh(f"cp -a {CONF()} {CONF()}.bak.{suffix} && cp {body.backup} {CONF()} && echo OK")
     if rc != 0 or "OK" not in out:
         raise HTTPException(502, f"rollback falhou: {(err or out).strip()[-300:]}")
     global _conf_cache
@@ -756,7 +822,9 @@ def restart_es() -> str:
     rc, out, _ = ssh(
         "if command -v batocera-es-swissknife >/dev/null; then batocera-es-swissknife --restartCopy 2>&1 | tail -2; "
         "elif ls /etc/init.d/*emulationstation* >/dev/null 2>&1; then /etc/init.d/*emulationstation* restart 2>&1 | tail -2; "
-        "else echo NO_RESTART_METHOD; fi", timeout=60)
+        "else echo NO_RESTART_METHOD; fi",
+        timeout=60,
+    )
     if "NO_RESTART_METHOD" in out:
         return "no automatic method found on this build - restart from the ES menu (Start -> Restart)"
     return f"restart do ES triggered: {(out or '').strip()[-160:]}"
@@ -788,7 +856,9 @@ def systems():
     out = ssh_or_404(
         f"for d in {ROMPATH()}/*/; do s=$(basename $d); "
         "n=$(find $d -maxdepth 1 ! -name gamelist.xml ! -name _info.txt ! -name images ! -name videos 2>/dev/null | tail -n +2 | wc -l); "
-        "echo \"$s $n\"; done | sort", timeout=120)
+        'echo "$s $n"; done | sort',
+        timeout=120,
+    )
     result = []
     for line in out.splitlines():
         parts = line.split()
@@ -806,7 +876,9 @@ def games(system: str):
     if not _SYSTEM_RE.match(system):
         raise HTTPException(400, "invalid system")
     out = ssh_or_404(f"ls -1 {ROMPATH()}/{system} 2>/dev/null | head -500", timeout=60)
-    names = [ln for ln in out.splitlines() if ln and ln not in ("gamelist.xml", "_info.txt", "images", "videos")]
+    names = [
+        ln for ln in out.splitlines() if ln and ln not in ("gamelist.xml", "_info.txt", "images", "videos")
+    ]
     return {"system": system, "games": names}
 
 
@@ -822,8 +894,7 @@ def _b64_cat(path: str) -> bytes | None:
 
 def _rpcs3_dev_hdd0() -> str:
     """Real dev_hdd0 path from RPCS3's vfs.yml (Batocera maps it to saves/)."""
-    rc, out, _ = ssh(f"grep '^/dev_hdd0/:' {RPCS3()}/vfs.yml "
-                     "2>/dev/null | head -1", timeout=20)
+    rc, out, _ = ssh(f"grep '^/dev_hdd0/:' {RPCS3()}/vfs.yml 2>/dev/null | head -1", timeout=20)
     if rc == 0:
         m = re.search(r"/dev_hdd0/:\s*(\S+)", out or "")
         if m and m.group(1).startswith("/"):
@@ -831,18 +902,18 @@ def _rpcs3_dev_hdd0() -> str:
     return paths.get("rpcs3_dev_hdd0_fallback")
 
 
-
 _ISO_ID_CACHE_FILE = DATA_DIR / "ps3_iso_ids.json"
 
 
 def _ensure_box_iso_tool() -> None:
-    rc, _, _ = ssh(f"test -f {AGENT_DIR() + "/tools"}/box_sfo.py && echo OK", timeout=15)
+    rc, _, _ = ssh(f"test -f {AGENT_DIR() + '/tools'}/box_sfo.py && echo OK", timeout=15)
     if rc == 0:
         return
-    ssh_or_404(f"mkdir -p {AGENT_DIR() + "/tools"}", timeout=30)
+    ssh_or_404(f"mkdir -p {AGENT_DIR() + '/tools'}", timeout=30)
     for name in ("iso9660.py", "parsers.py", "box_sfo.py"):
-        ssh_exec.scp_upload(conn, Path(__file__).parent / name,
-                            f"{AGENT_DIR() + "/tools"}/{name}", timeout=60)
+        ssh_exec.scp_upload(
+            conn, Path(__file__).parent / name, f"{AGENT_DIR() + '/tools'}/{name}", timeout=60
+        )
 
 
 def _iso_ids() -> dict:
@@ -859,9 +930,11 @@ def _save_iso_ids(data: dict) -> None:
 
 def _read_iso_title_id(folder_entry: str) -> tuple[str, str]:
     """Read PS3_GAME/PARAM.SFO inside roms/ps3/<folder_entry>/*.iso on the box."""
-    q = _shell_quote(folder_entry)
-    cmd = (f"cd {AGENT_DIR()}/tools && for iso in \"{ROMPATH()}/ps3/{folder_entry}\"/*.iso; do "
-           f"[ -e \"$iso\" ] || continue; timeout 30 python3 box_sfo.py \"$iso\"; break; done")
+    iso_dir = _shell_quote(f"{ROMPATH()}/ps3/{folder_entry}")
+    cmd = (
+        f"cd {AGENT_DIR()}/tools && for iso in {iso_dir}/*.iso; do "
+        f'[ -e "$iso" ] || continue; timeout 30 python3 box_sfo.py "$iso"; break; done'
+    )
     rc, out, _ = ssh(cmd, timeout=120)
     if rc != 0 or not out.strip():
         return "", ""
@@ -902,8 +975,7 @@ def ps3_installed():
         return {"titles": [], "note": "dev_hdd0/game does not exist yet (no package installed via RPCS3)"}
     titles = []
     disp: dict[str, str] = {}
-    rcg, gy, _ = ssh(f"cat {RPCS3()}/games.yml 2>/dev/null",
-                     timeout=30)
+    rcg, gy, _ = ssh(f"cat {RPCS3()}/games.yml 2>/dev/null", timeout=30)
     if rcg == 0:
         for line in gy.splitlines():
             m = re.match(r'\s*([A-Z]{4}\d{5}):\s*"?(.+?)"?\s*$', line)
@@ -915,9 +987,11 @@ def ps3_installed():
         if not re.fullmatch(r"[A-Z]{4}\d{5}", tid) or tid == "TEST12345":
             continue  # skip RPCS3 placeholder dirs (TEST12345, locks)
         info: dict = {"dir": tid, "TITLE_ID": tid, "TITLE": disp.get(tid, "")}
-        for cand in (f"{base}/{tid}/USRDIR/PARAM.SFO",
-                     f"{base}/{tid}/PS3_GAME/USRDIR/PARAM.SFO",
-                     f"{base}/{tid}/PARAM.SFO"):
+        for cand in (
+            f"{base}/{tid}/USRDIR/PARAM.SFO",
+            f"{base}/{tid}/PS3_GAME/USRDIR/PARAM.SFO",
+            f"{base}/{tid}/PARAM.SFO",
+        ):
             sfo = _b64_cat(cand)
             if not sfo:
                 continue
@@ -940,14 +1014,21 @@ def ps3_patches():
         f"echo == patches/ ==; ls -la {RPCS3()}/patches/ 2>/dev/null | head -40; "
         f"echo == config/*.yml ==; ls {RPCS3()}/config/ 2>/dev/null | head -40; "
         f"echo == gui ==; ls {RPCS3()}/gui-config* {RPCS3()}/*.yml 2>/dev/null | head",
-        timeout=60)
+        timeout=60,
+    )
     return {"inventory": out}
 
 
 # --------------------------------------------------------------- SMB source
 def _smb_public(cfg: SmbConfig, reachable: bool | None = None, error: str = "") -> dict:
-    return {"host": cfg.host, "share": cfg.share, "user": cfg.user,
-            "password_set": bool(cfg.password), "reachable": reachable, "error": error}
+    return {
+        "host": cfg.host,
+        "share": cfg.share,
+        "user": cfg.user,
+        "password_set": bool(cfg.password),
+        "reachable": reachable,
+        "error": error,
+    }
 
 
 @app.get("/api/smb/status")
@@ -989,9 +1070,11 @@ def smb_list(path: str = "", source: str = "smb"):
         raise HTTPException(400, "invalid path")
     if source == "box":
         base = path.strip("/")
-        cmd = (f"cd {paths.get('userdata')}/{_shell_quote(base)} 2>/dev/null && "
-               f"for f in * .[!.]*; do [ -e \"$f\" ] || continue; "
-               f"if [ -d \"$f\" ]; then echo \"d|$f|0\"; else echo \"f|$f|$(stat -c%s \"$f\" 2>/dev/null || echo 0)\"; fi; done")
+        cmd = (
+            f"cd {paths.get('userdata')}/{_shell_quote(base)} 2>/dev/null && "
+            f'for f in * .[!.]*; do [ -e "$f" ] || continue; '
+            f'if [ -d "$f" ]; then echo "d|$f|0"; else echo "f|$f|$(stat -c%s "$f" 2>/dev/null || echo 0)"; fi; done'
+        )
         rc, out, _ = ssh(cmd, timeout=60)
         if rc != 0:
             raise HTTPException(502, "cannot list that folder on the box")
@@ -1001,9 +1084,14 @@ def smb_list(path: str = "", source: str = "smb"):
             if len(parts) != 3:
                 continue
             kind, name, size = parts
-            entries.append({"name": name, "is_dir": kind == "d",
-                            "size": int(size or 0) if kind == "f" else 0,
-                            "path": f"{base}/{name}".strip("/") if base else name})
+            entries.append(
+                {
+                    "name": name,
+                    "is_dir": kind == "d",
+                    "size": int(size or 0) if kind == "f" else 0,
+                    "path": f"{base}/{name}".strip("/") if base else name,
+                }
+            )
         entries.sort(key=lambda e: (not e["is_dir"], e["name"].lower()))
         return {"path": base, "entries": entries, "source": "box"}
     try:
@@ -1068,9 +1156,14 @@ def smb_sources():
     out = []
     for src in smb_mod.UPDATE_SOURCES:
         items = [f for f in files if f["path"].startswith(src["prefix"] + "/")]
-        out.append({"system": src["system"], "prefix": src["prefix"],
-                    "count": len(items),
-                    "examples": [i["path"] for i in items[:3]]})
+        out.append(
+            {
+                "system": src["system"],
+                "prefix": src["prefix"],
+                "count": len(items),
+                "examples": [i["path"] for i in items[:3]],
+            }
+        )
     return {"sources": out}
 
 
@@ -1126,21 +1219,27 @@ def _psn_download_all_worker(job_id: str, targets: list[dict]) -> None:
                     dest.unlink(missing_ok=True)
                     continue
                 try:
-                    smb_mod.put(effective_smb(), dest,
-                                f"{SHARE_ROMS()}/ps3_update/update/{basename}")
+                    smb_mod.put(effective_smb(), dest, f"{SHARE_ROMS()}/ps3_update/update/{basename}")
                 except Exception as e:
                     failed = True
                     detail = f"SMB save failed for {basename}: {e}"[:220]
                 dest.unlink(missing_ok=True)
                 downloaded += 1
-            status = ("failed" if failed and downloaded == 0
-                      else "downloaded" if downloaded else "no-updates")
-            job["results"].append({"game": t["name"], "title_id": tid, "status": status,
-                                   "downloaded": downloaded,
-                                   "versions": len(meta["updates"]), "detail": detail})
+            status = "failed" if failed and downloaded == 0 else "downloaded" if downloaded else "no-updates"
+            job["results"].append(
+                {
+                    "game": t["name"],
+                    "title_id": tid,
+                    "status": status,
+                    "downloaded": downloaded,
+                    "versions": len(meta["updates"]),
+                    "detail": detail,
+                }
+            )
         except Exception as e:
-            job["results"].append({"game": t["name"], "title_id": tid,
-                                   "status": "failed", "error": str(e)[:220]})
+            job["results"].append(
+                {"game": t["name"], "title_id": tid, "status": "failed", "error": str(e)[:220]}
+            )
         job["done"] += 1
     job["state"] = "done"
     job["current"] = ""
@@ -1160,10 +1259,16 @@ def ps3_updates_download_all():
     if not uniq:
         raise HTTPException(400, "no PS3 games with a known title ID found")
     job_id = uuid.uuid4().hex[:12]
-    _jobs[job_id] = {"id": job_id, "platform": "rpcs3-psn", "state": "running",
-                     "total": len(uniq), "done": 0, "current": "", "results": []}
-    threading.Thread(target=_psn_download_all_worker, args=(job_id, uniq),
-                     daemon=True).start()
+    _jobs[job_id] = {
+        "id": job_id,
+        "platform": "rpcs3-psn",
+        "state": "running",
+        "total": len(uniq),
+        "done": 0,
+        "current": "",
+        "results": [],
+    }
+    threading.Thread(target=_psn_download_all_worker, args=(job_id, uniq), daemon=True).start()
     return _jobs[job_id]
 
 
@@ -1208,8 +1313,7 @@ def ps3_updates_download(body: PsnDownloadIn):
         dest.unlink(missing_ok=True)
         raise HTTPException(502, "SHA-1 mismatch - download corrupted, file discarded")
     analysis = _analysis_for(dest, basename)
-    analysis["source"] = {"type": "psn", "title_id": tid,
-                          "version": pkg["version"], "url": pkg["url"]}
+    analysis["source"] = {"type": "psn", "title_id": tid, "version": pkg["version"], "url": pkg["url"]}
     analysis["sha1_ok"] = dl["sha1_ok"]
     smb_path = f"{SHARE_ROMS()}/ps3_update/update/{basename}"
     try:
@@ -1218,8 +1322,7 @@ def ps3_updates_download(body: PsnDownloadIn):
     except Exception as e:
         analysis["smb_saved"] = None
         analysis["smb_error"] = str(e)[:240]
-    _event("psn-download",
-                    f"{tid} v{pkg['version']} -> {basename} (smb: {analysis['smb_saved']})")
+    _event("psn-download", f"{tid} v{pkg['version']} -> {basename} (smb: {analysis['smb_saved']})")
     return analysis
 
 
@@ -1360,12 +1463,21 @@ def _already_installed(platform: str, src: Path, title_id: str | None) -> tuple[
 def _run_install(platform: str, src: Path, title_id: str | None, game: str | None) -> dict:
     if platform != "rpcs3" and platform not in SWITCH_TARGETS:
         raise HTTPException(
-            400, f"no automated installer for '{platform}' yet "
-                 "(supported: rpcs3, switch-eden) - use the emulator GUI for this system")
+            400,
+            f"no automated installer for '{platform}' yet "
+            "(supported: rpcs3, switch-eden) - use the emulator GUI for this system",
+        )
     install_id = store.add_install(
-        platform=platform, title_id=title_id, game=game,
-        filename=src.name, sha256=_sha256_file(src), size=src.stat().st_size,
-        status="running", detail="installation started", staging=str(src))
+        platform=platform,
+        title_id=title_id,
+        game=game,
+        filename=src.name,
+        sha256=_sha256_file(src),
+        size=src.stat().st_size,
+        status="running",
+        detail="installation started",
+        staging=str(src),
+    )
     if platform == "rpcs3":
         return _install_rpcs3(install_id, src, title_id)
     if platform in SWITCH_TARGETS:
@@ -1382,8 +1494,14 @@ def install(body: InstallIn):
 
 
 # --------------------------------------------------------------- install targets & batch
-_ROMS_SYSTEMS = {"ps4": "ps4", "xbox360": "xbox360", "wiiu": "wiiu",
-                 "psvita": "psvita", "3ds": "3ds", "psp": "psp"}
+_ROMS_SYSTEMS = {
+    "ps4": "ps4",
+    "xbox360": "xbox360",
+    "wiiu": "wiiu",
+    "psvita": "psvita",
+    "3ds": "3ds",
+    "psp": "psp",
+}
 
 
 @app.get("/api/install-targets")
@@ -1392,22 +1510,32 @@ def install_targets(platform: str):
     if platform == "rpcs3":
         targets = []
         for t in ps3_installed()["titles"]:
-            targets.append({"title_id": t.get("TITLE_ID") or "",
-                            "name": t.get("TITLE") or t.get("dir", ""),
-                            "source": "installed"})
+            targets.append(
+                {
+                    "title_id": t.get("TITLE_ID") or "",
+                    "name": t.get("TITLE") or t.get("dir", ""),
+                    "source": "installed",
+                }
+            )
         known = {t["name"] for t in targets}
-        rcg, gy, _ = ssh(f"cat {RPCS3()}/games.yml 2>/dev/null",
-                         timeout=30)
+        rcg, gy, _ = ssh(f"cat {RPCS3()}/games.yml 2>/dev/null", timeout=30)
         serials = extras_mod.parse_games_yml(gy) if rcg == 0 else {}
         rc, out, _ = ssh(f"ls -1 {ROMPATH()}/ps3 2>/dev/null")
         if rc == 0:
             for name in out.splitlines():
                 name = name.strip()
-                if name and name not in ("gamelist.xml", "_info.txt", "images", "videos") \
-                        and name not in known:
-                    targets.append({
-                        "title_id": serials.get(extras_mod.core_game_name(name), ""),
-                        "name": name, "source": "rom"})
+                if (
+                    name
+                    and name not in ("gamelist.xml", "_info.txt", "images", "videos")
+                    and name not in known
+                ):
+                    targets.append(
+                        {
+                            "title_id": serials.get(extras_mod.core_game_name(name), ""),
+                            "name": name,
+                            "source": "rom",
+                        }
+                    )
         deduped, seen_keys = [], set()
         for t in targets:
             k = t["title_id"] or ("name:" + t["name"])
@@ -1426,13 +1554,15 @@ def install_targets(platform: str):
                     continue
                 if not name.lower().endswith((".nsp", ".xci")):
                     continue
-                targets.append({"title_id": parsers.title_id_from_filename(name) or "",
-                                "name": name, "source": "rom"})
+                targets.append(
+                    {"title_id": parsers.title_id_from_filename(name) or "", "name": name, "source": "rom"}
+                )
         return {"platform": platform, "targets": targets}
     if platform in _ROMS_SYSTEMS:
         names = games(_ROMS_SYSTEMS[platform])["games"]
-        targets = [{"title_id": parsers.title_id_from_filename(n) or "",
-                    "name": n, "source": "rom"} for n in names]
+        targets = [
+            {"title_id": parsers.title_id_from_filename(n) or "", "name": n, "source": "rom"} for n in names
+        ]
         return {"platform": platform, "targets": targets}
     raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
 
@@ -1460,6 +1590,8 @@ def _batch_folder(platform: str, source: str) -> tuple[str, tuple | None]:
 
 def _batch_folders_present() -> set[str]:
     return set(_BATCH_SPECS)
+
+
 _BATCH_INSTALLABLE = {"rpcs3", "switch-eden", "switch-ryujinx"}
 _jobs: dict[str, dict] = {}
 
@@ -1486,12 +1618,18 @@ def _batch_worker(job_id: str, platform: str, files: list[dict], source: str = "
             installed, reason = _already_installed(platform, src, analysis.get("title_id"))
             if installed:
                 src.unlink(missing_ok=True)
-                job["results"].append({"path": f["path"], "status": "skipped-already-installed",
-                                       "detail": reason})
+                job["results"].append(
+                    {"path": f["path"], "status": "skipped-already-installed", "detail": reason}
+                )
             else:
                 result = _run_install(platform, src, analysis.get("title_id"), Path(f["path"]).name)
-                job["results"].append({"path": f["path"], "status": result.get("status", "done"),
-                                       "install_id": result.get("id")})
+                job["results"].append(
+                    {
+                        "path": f["path"],
+                        "status": result.get("status", "done"),
+                        "install_id": result.get("id"),
+                    }
+                )
         except Exception as exc:
             job["results"].append({"path": f["path"], "status": "failed", "error": str(exc)[:300]})
         job["done"] += 1
@@ -1507,15 +1645,16 @@ class BatchIn(BaseModel):
 
 @app.post("/api/install-batch")
 def install_batch(body: BatchIn):
-    if body.platform not in _BATCH_FOLDERS:
+    if body.platform not in _BATCH_SPECS:
         raise HTTPException(400, "unknown platform")
     root, exts = _batch_folder(body.platform, body.source)
     prefix = root.rstrip("/") + "/"
     files: list[dict] = []
     if body.source == "box":
         base = root
-        rc, out, _ = ssh(f"find {_shell_quote(base)} -maxdepth 2 -type f 2>/dev/null | head -200",
-                         timeout=120)
+        rc, out, _ = ssh(
+            f"find {_shell_quote(base)} -maxdepth 2 -type f 2>/dev/null | head -200", timeout=120
+        )
         if rc == 0:
             for line in out.splitlines():
                 p = line.strip()
@@ -1527,21 +1666,35 @@ def install_batch(body: BatchIn):
             scanned = _scan_cached(force=True)
         except Exception as exc:
             raise HTTPException(502, f"SMB scan failed: {exc}")
-        files = [f for f in scanned if f["path"].startswith(prefix)
-                 and f.get("kind") != "folder"
-                 and (exts is None or f["path"].lower().endswith(exts))]
+        files = [
+            f
+            for f in scanned
+            if f["path"].startswith(prefix)
+            and f.get("kind") != "folder"
+            and (exts is None or f["path"].lower().endswith(exts))
+        ]
     if body.platform not in _BATCH_INSTALLABLE:
         raise HTTPException(
-            400, f"found {len(files)} item(s) under {prefix} for {body.platform}, "
-                 "but there is no automated installer for this system yet")
+            400,
+            f"found {len(files)} item(s) under {prefix} for {body.platform}, "
+            "but there is no automated installer for this system yet",
+        )
     if not files:
         raise HTTPException(400, f"no update/DLC files found under {prefix} on the {body.source}")
     job_id = uuid.uuid4().hex[:12]
-    _jobs[job_id] = {"id": job_id, "platform": body.platform, "state": "running",
-                     "total": len(files), "done": 0, "current": "", "results": [],
-                     "source": body.source}
-    threading.Thread(target=_batch_worker, args=(job_id, body.platform, files, body.source),
-                     daemon=True).start()
+    _jobs[job_id] = {
+        "id": job_id,
+        "platform": body.platform,
+        "state": "running",
+        "total": len(files),
+        "done": 0,
+        "current": "",
+        "results": [],
+        "source": body.source,
+    }
+    threading.Thread(
+        target=_batch_worker, args=(job_id, body.platform, files, body.source), daemon=True
+    ).start()
     return _jobs[job_id]
 
 
@@ -1560,8 +1713,9 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
     try:
         ssh_exec.scp_upload(conn, src, remote, timeout=3600)
     except Exception as exc:
-        store.update_install(install_id, status="failed", detail=f"upload to box failed: {exc}",
-                             remote_files=[])
+        store.update_install(
+            install_id, status="failed", detail=f"upload to box failed: {exc}", remote_files=[]
+        )
         raise HTTPException(502, str(exc))
     # Batocera's RPCS3 home is XDG_CONFIG_HOME=/userdata/system/configs
     # (complete firmware + vfs.yml there); a bare launch uses ~/.config,
@@ -1574,8 +1728,10 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
     ssh(f"touch {_shell_quote(marker)}", timeout=15)
     log_remote = f"/tmp/rpcs3-install-{install_id}.log"
     env = ssh_exec.LABWC_ENV + f" XDG_CONFIG_HOME={paths.get('configs')}"
-    cmd = (f"{env} timeout 600 rpcs3 --installpkg {_shell_quote(remote)} --headless "
-           f"> {log_remote} 2>&1; echo RPCS3_RC=$?; tail -30 {log_remote}; rm -f {log_remote}")
+    cmd = (
+        f"{env} timeout 600 rpcs3 --installpkg {_shell_quote(remote)} --headless "
+        f"> {log_remote} 2>&1; echo RPCS3_RC=$?; tail -30 {log_remote}; rm -f {log_remote}"
+    )
     rc, out, err = ssh(cmd, timeout=700)
     combined = (out + err).strip()
     m = re.search(r"RPCS3_RC=(\d+)", combined)
@@ -1588,13 +1744,16 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
         exists = "EXISTS" in out2
         if exists:
             rc3, out3, _ = ssh(
-                f"find {_shell_quote(tdir)} -newer {_shell_quote(marker)} "
-                f"-print -quit 2>/dev/null", timeout=30)
+                f"find {_shell_quote(tdir)} -newer {_shell_quote(marker)} -print -quit 2>/dev/null",
+                timeout=30,
+            )
             verified = bool(out3.strip())
         if not verified:  # .rap installs land in home/.../exdata
             rc4, out4, _ = ssh(
                 f"find {_shell_quote(dev_hdd0 + '/home')} -newer {_shell_quote(marker)} "
-                f"-print -quit 2>/dev/null", timeout=30)
+                f"-print -quit 2>/dev/null",
+                timeout=30,
+            )
             verified = bool(out4.strip())
     ssh(f"rm -f {_shell_quote(marker)}", timeout=15)
     if verified:
@@ -1603,12 +1762,21 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
         status = "installed-unverified"
     else:
         status = "staged-unverified"
-    detail = (f"pkg on box at {remote}; rpcs3 --installpkg --headless rc={install_rc} "
-              f"(134 = known headless teardown abort); "
-              + ("title dir in dev_hdd0 updated during install" if verified
-                 else "confirm by opening the game in RPCS3 (install may have happened without a new title dir, e.g. DLC/update)"))
-    store.update_install(install_id, status=status, detail=detail[-1500:],
-                         remote_files=[{"path": remote, "pre_existing": False}])
+    detail = (
+        f"pkg on box at {remote}; rpcs3 --installpkg --headless rc={install_rc} "
+        f"(134 = known headless teardown abort); "
+        + (
+            "title dir in dev_hdd0 updated during install"
+            if verified
+            else "confirm by opening the game in RPCS3 (install may have happened without a new title dir, e.g. DLC/update)"
+        )
+    )
+    store.update_install(
+        install_id,
+        status=status,
+        detail=detail[-1500:],
+        remote_files=[{"path": remote, "pre_existing": False}],
+    )
     src.unlink(missing_ok=True)
     return {"id": install_id, "status": status, "detail": detail, "output_tail": combined[-800:]}
 
@@ -1617,10 +1785,12 @@ def _install_switch(install_id: int, src: Path, platform: str, title_id: str | N
     target = SWITCH_TARGETS[platform]
     rc, out, err = ssh(f"test -d '{target}' && echo EXISTS || echo MISSING", timeout=30)
     if "EXISTS" not in out:
-        store.update_install(install_id, status="failed",
-                             detail=f"registered directory not found: {target}")
-        raise HTTPException(502, f"emulator not detected on this box (no {target}). "
-                                 "Instale o addon correspondente no Batocera primeiro.")
+        store.update_install(install_id, status="failed", detail=f"registered directory not found: {target}")
+        raise HTTPException(
+            502,
+            f"emulator not detected on this box (no {target}). "
+            "Instale o addon correspondente no Batocera primeiro.",
+        )
     entries = parsers.parse_container(src)
     wanted = [e for e in entries if e.name.endswith((".nca", ".tik", ".cert"))]
     if not wanted:
@@ -1638,18 +1808,19 @@ def _install_switch(install_id: int, src: Path, platform: str, title_id: str | N
             ssh_exec.scp_upload(conn, local, remote, timeout=1800)
             remote_files.append({"path": remote, "pre_existing": Path(entry.name).name in existing})
     except Exception as exc:
-        store.update_install(install_id, status="failed", detail=f"copy to registered failed: {exc}",
-                             remote_files=remote_files)
+        store.update_install(
+            install_id, status="failed", detail=f"copy to registered failed: {exc}", remote_files=remote_files
+        )
         raise HTTPException(502, str(exc))
-    detail = (f"{len(remote_files)} file(s) copied to {target} "
-              f"({sum(1 for r in remote_files if r['pre_existing'])} already existed). "
-              "Open the game in the emulator to confirm the update/DLC was recognized.")
-    store.update_install(install_id, status="copied-unverified", detail=detail,
-                         remote_files=remote_files)
+    detail = (
+        f"{len(remote_files)} file(s) copied to {target} "
+        f"({sum(1 for r in remote_files if r['pre_existing'])} already existed). "
+        "Open the game in the emulator to confirm the update/DLC was recognized."
+    )
+    store.update_install(install_id, status="copied-unverified", detail=detail, remote_files=remote_files)
     shutil.rmtree(extract_dir, ignore_errors=True)
     src.unlink(missing_ok=True)
-    return {"id": install_id, "status": "copied-unverified", "detail": detail,
-            "count": len(remote_files)}
+    return {"id": install_id, "status": "copied-unverified", "detail": detail, "count": len(remote_files)}
 
 
 @app.post("/api/installs/{install_id}/rollback")
@@ -1666,11 +1837,17 @@ def rollback_install(install_id: int):
             continue
         ssh(f"rm -f '{path}'", timeout=60)
         deleted.append(path)
-    store.update_install(install_id, status="rolled-back",
-                         detail=f"rollback removed {len(deleted)} file(s) that were not pre-existing")
-    return {"ok": True, "deleted": deleted,
-            "message": "files copied by this installation were removed; "
-                       "data already installed inside the emulator (e.g. RPCS3 dev_hdd0) is not deleted"}
+    store.update_install(
+        install_id,
+        status="rolled-back",
+        detail=f"rollback removed {len(deleted)} file(s) that were not pre-existing",
+    )
+    return {
+        "ok": True,
+        "deleted": deleted,
+        "message": "files copied by this installation were removed; "
+        "data already installed inside the emulator (e.g. RPCS3 dev_hdd0) is not deleted",
+    }
 
 
 @app.get("/api/ledger")
@@ -1696,10 +1873,13 @@ def logs(name: str, lines: int = 120):
 @app.get("/api/extras/catalog")
 def extras_catalog():
     recipe = extras_mod.clonehero_recipe()
-    rc, out, _ = ssh(f"test -x {recipe['binary']} && echo YES; "
-                     f"test -f {recipe['launcher']} && echo LAUNCHER; "
-                     f"readlink -f /userdata/system/.clonehero/Songs 2>/dev/null; "
-                     f"test -L /userdata/system/.clonehero/Songs && echo SYMLINK", timeout=30)
+    rc, out, _ = ssh(
+        f"test -x {recipe['binary']} && echo YES; "
+        f"test -f {recipe['launcher']} && echo LAUNCHER; "
+        f"readlink -f /userdata/system/.clonehero/Songs 2>/dev/null; "
+        f"test -L /userdata/system/.clonehero/Songs && echo SYMLINK",
+        timeout=30,
+    )
     songs_location = None
     songs_symlink = False
     if rc == 0:
@@ -1734,9 +1914,15 @@ def extras_catalog():
         if dest:
             rc2, out2, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=15)
             ok = rc2 == 0 and "YES" in out2
-        appimages.append({"name": rec["name"],
-                          "installed": bool(ok and rec["status"] == "installed"),
-                          "dest": dest, "launcher": launcher, "status": rec["status"]})
+        appimages.append(
+            {
+                "name": rec["name"],
+                "installed": bool(ok and rec["status"] == "installed"),
+                "dest": dest,
+                "launcher": launcher,
+                "status": rec["status"],
+            }
+        )
     presets = []
     for p in extras_mod.PRESET_APPIMAGES:
         _cfg, dest, _launcher = _preset_target(p["slug"], p["url"].rsplit("/", 1)[-1])
@@ -1749,40 +1935,59 @@ def extras_catalog():
             try:
                 gh = extras_mod.fetch_github_latest(p["repo"], p["asset"])
                 latest_tag = gh.get("tag")
-                rec = next((r for r in store.list_extras(200)
-                            if r["kind"] == "appimage" and r["name"] == p["slug"]
-                            and r["status"] == "installed"), None)
+                rec = next(
+                    (
+                        r
+                        for r in store.list_extras(200)
+                        if r["kind"] == "appimage" and r["name"] == p["slug"] and r["status"] == "installed"
+                    ),
+                    None,
+                )
                 upd = bool(latest_tag and not _same_version(latest_tag, (rec or {}).get("version")))
             except Exception:
                 pass
-        presets.append({**p, "installed": ok, "dest": dest,
-                        "latest_version": latest_tag, "update_available": upd})
-    presets.append({
-        "slug": "clonehero", "kind": "recipe", "title": "Clone Hero",
-        "version": ch_state["version"] or recipe["version"],
-        "installed": ch_state["installed"],
-        "detected": ch_state,
-        "dest": recipe["binary"], "songs_location": songs_location,
-        "latest_version": clone_latest, "update_available": clone_update,
-        "size": 0,
-        "description": {
-            "en": "Guitar Hero/Rock Band clone (official Linux build as a Port). Songs folder configurable via ⚙.",
-            "pt": "Clone de Guitar Hero/Rock Band (build Linux oficial como Port). Pasta de músicas configurável pela ⚙.",
-        },
-    })
+        presets.append(
+            {**p, "installed": ok, "dest": dest, "latest_version": latest_tag, "update_available": upd}
+        )
+    presets.append(
+        {
+            "slug": "clonehero",
+            "kind": "recipe",
+            "title": "Clone Hero",
+            "version": ch_state["version"] or recipe["version"],
+            "installed": ch_state["installed"],
+            "detected": ch_state,
+            "dest": recipe["binary"],
+            "songs_location": songs_location,
+            "latest_version": clone_latest,
+            "update_available": clone_update,
+            "size": 0,
+            "description": {
+                "en": "Guitar Hero/Rock Band clone (official Linux build as a Port). Songs folder configurable via ⚙.",
+                "pt": "Clone de Guitar Hero/Rock Band (build Linux oficial como Port). Pasta de músicas configurável pela ⚙.",
+            },
+        }
+    )
     return {
         "reachable": rc == 0,
-        "recipes": [{
-            "name": recipe["name"], "title": recipe["title"],
-            "version": recipe["version"], "url": recipe["url"],
-            "installed": rc == 0 and "YES" in out,
-            "launcher_ok": "LAUNCHER" in out,
-            "binary": recipe["binary"], "songs_dir": recipe["songs_dir"],
-            "songs_location": songs_location, "songs_symlink": songs_symlink,
-            "ledger_version": (latest or {}).get("version"),
-            "ledger_status": (latest or {}).get("status"),
-            "latest_version": clone_latest, "update_available": clone_update,
-        }],
+        "recipes": [
+            {
+                "name": recipe["name"],
+                "title": recipe["title"],
+                "version": recipe["version"],
+                "url": recipe["url"],
+                "installed": rc == 0 and "YES" in out,
+                "launcher_ok": "LAUNCHER" in out,
+                "binary": recipe["binary"],
+                "songs_dir": recipe["songs_dir"],
+                "songs_location": songs_location,
+                "songs_symlink": songs_symlink,
+                "ledger_version": (latest or {}).get("version"),
+                "ledger_status": (latest or {}).get("status"),
+                "latest_version": clone_latest,
+                "update_available": clone_update,
+            }
+        ],
         "appimages": appimages,
         "presets": presets,
     }
@@ -1803,13 +2008,15 @@ def clonehero_install(body: CloneInstallIn):
         raise HTTPException(400, "download URL must be https")
     pinned = recipe["sha1"] if url == recipe["url"] else ""
     script = f"""
-mkdir -p {_shell_quote(install_dir + "/Songs")} {_shell_quote(songs_dir.rsplit('/', 1)[0])}
+mkdir -p {_shell_quote(install_dir + "/Songs")} {_shell_quote(songs_dir.rsplit("/", 1)[0])}
 cd /tmp && rm -f clonehero-linux.tar
 curl -fsSL -o clonehero-linux.tar {_shell_quote(url)} || wget -q -O clonehero-linux.tar {_shell_quote(url)}
 """
     if pinned:
-        script += (f'ACTUAL=$(sha1sum clonehero-linux.tar | cut -d" " -f1)\n'
-                   f'[ "$ACTUAL" = "{pinned}" ] || {{ echo "SHA1_MISMATCH $ACTUAL"; exit 3; }}\n')
+        script += (
+            f'ACTUAL=$(sha1sum clonehero-linux.tar | cut -d" " -f1)\n'
+            f'[ "$ACTUAL" = "{pinned}" ] || {{ echo "SHA1_MISMATCH $ACTUAL"; exit 3; }}\n'
+        )
     script += f"""
 tar -xf clonehero-linux.tar -C {_shell_quote(install_dir)}
 CH=$(find {_shell_quote(install_dir)} -maxdepth 4 -type f -name clonehero | head -1)
@@ -1834,24 +2041,45 @@ echo INSTALL_DONE
         launcher = _write_launcher(recipe["launcher"], binary, cfg)
     paths = [install_dir] + ([launcher] if launcher else [])
     if rc != 0 or "INSTALL_DONE" not in combined or not binary:
-        store.add_extra(kind="recipe", name="clonehero", version=recipe["version"],
-                        sha256=actual_sha1, detail=combined[-1200:], paths=paths,
-                        status="failed")
-        raise HTTPException(502, "Clone Hero install failed: binary not found after "
-                                 f"extracting the tarball. {combined[-300:]}")
+        store.add_extra(
+            kind="recipe",
+            name="clonehero",
+            version=recipe["version"],
+            sha256=actual_sha1,
+            detail=combined[-1200:],
+            paths=paths,
+            status="failed",
+        )
+        raise HTTPException(
+            502,
+            f"Clone Hero install failed: binary not found after extracting the tarball. {combined[-300:]}",
+        )
     libs_ok = "LIBS_OK" in combined
     extra_id = store.add_extra(
-        kind="recipe", name="clonehero", version=recipe["version"], sha256=actual_sha1,
+        kind="recipe",
+        name="clonehero",
+        version=recipe["version"],
+        sha256=actual_sha1,
         detail=f"sha1={actual_sha1} libs_ok={libs_ok} launcher={launcher or 'hidden'}",
-        paths=paths, status="installed")
+        paths=paths,
+        status="installed",
+    )
     _event("extras", f"clonehero installed (#{extra_id})")
-    where = ("In EmulationStation: Start > Game Settings > Refresh gamelists, then open Ports."
-             if launcher else "No launcher created, so it stays hidden from EmulationStation.")
-    return {"ok": True, "id": extra_id, "sha1": actual_sha1, "libs_ok": libs_ok,
-            "binary_ok": "BINARY_OK" in combined,
-            "message": f"Clone Hero installed. {where} First launch needs mouse/keyboard "
-                       f"for controller setup; songs live in {songs_dir}/.",
-            "output_tail": combined[-800:]}
+    where = (
+        "In EmulationStation: Start > Game Settings > Refresh gamelists, then open Ports."
+        if launcher
+        else "No launcher created, so it stays hidden from EmulationStation."
+    )
+    return {
+        "ok": True,
+        "id": extra_id,
+        "sha1": actual_sha1,
+        "libs_ok": libs_ok,
+        "binary_ok": "BINARY_OK" in combined,
+        "message": f"Clone Hero installed. {where} First launch needs mouse/keyboard "
+        f"for controller setup; songs live in {songs_dir}/.",
+        "output_tail": combined[-800:],
+    }
 
 
 class CloneUninstallIn(BaseModel):
@@ -1894,8 +2122,7 @@ def clonehero_songs_location(body: SongsLocationIn):
     any mounted NAS path), moving existing songs there first."""
     target = body.path.strip()
     if not extras_mod.valid_songs_path(target):
-        raise HTTPException(
-            400, "invalid songs path (must be under /userdata/, /mnt/ or /media/)")
+        raise HTTPException(400, "invalid songs path (must be under /userdata/, /mnt/ or /media/)")
     link = "/userdata/system/.clonehero/Songs"
     script = f"""
 TARGET={_shell_quote(target)}
@@ -1926,12 +2153,22 @@ echo SONGS_DONE
     now = now_m.group(1).strip() if now_m else target
     prev = prev_m.group(1).strip() if prev_m else ""
     copied = "COPIED_OK" in combined
-    store.add_extra(kind="config", name="clonehero-songs", version=now,
-                    detail=f"previous={prev} copied={copied}",
-                    paths=[now, link], status="ok")
+    store.add_extra(
+        kind="config",
+        name="clonehero-songs",
+        version=now,
+        detail=f"previous={prev} copied={copied}",
+        paths=[now, link],
+        status="ok",
+    )
     _event("extras", f"clonehero songs -> {now}")
-    return {"ok": True, "path": now, "previous": prev, "copied_existing": copied,
-            "output_tail": combined[-600:]}
+    return {
+        "ok": True,
+        "path": now,
+        "previous": prev,
+        "copied_existing": copied,
+        "output_tail": combined[-600:],
+    }
 
 
 @app.get("/api/extras/store/packages")
@@ -1942,24 +2179,28 @@ def store_packages(q: str = ""):
     packages = extras_mod.parse_store_xml(out)
     if not packages:  # fallback for older/alternate output formats
         names = extras_mod.parse_store_list(out)
-        packages = [{"name": n, "version": "", "description": "", "download_size": 0,
-                     "status": "none", "group": ""} for n in names]
-    installed = [{"name": p["name"],
-                  "version": p.get("installed_version") or p.get("version") or ""}
-                 for p in packages if (p.get("status") or "none") not in ("none", "")]
+        packages = [
+            {"name": n, "version": "", "description": "", "download_size": 0, "status": "none", "group": ""}
+            for n in names
+        ]
+    installed = [
+        {"name": p["name"], "version": p.get("installed_version") or p.get("version") or ""}
+        for p in packages
+        if (p.get("status") or "none") not in ("none", "")
+    ]
     needle = q.strip().lower()
     if needle:
-        packages = [p for p in packages
-                    if needle in p["name"].lower() or needle in p["description"].lower()]
+        packages = [p for p in packages if needle in p["name"].lower() or needle in p["description"].lower()]
         installed = [p for p in installed if needle in p["name"].lower()]
-    available = [p for p in packages
-                 if (p.get("status") or "none") in ("none", "")]
+    available = [p for p in packages if (p.get("status") or "none") in ("none", "")]
     rc3, out3, _ = ssh("batocera-store list-repositories 2>/dev/null", timeout=60)
     repos = extras_mod.parse_repositories_xml(out3) if rc3 == 0 else []
-    return {"installed": installed,
-            "available": available[:500],
-            "total_available": len(available),
-            "repositories": [r["name"] for r in repos if r["name"]]}
+    return {
+        "installed": installed,
+        "available": available[:500],
+        "total_available": len(available),
+        "repositories": [r["name"] for r in repos if r["name"]],
+    }
 
 
 class StoreActionIn(BaseModel):
@@ -1984,13 +2225,17 @@ def store_action(body: StoreActionIn):
     rc, out, err = ssh(cmd_map[action], timeout=120 if action == "refresh" else 1200)
     combined = (out + err).strip()
     ok = rc == 0
-    store.add_extra(kind="pacman", name=pkg or "(all)", version="",
-                    detail=f"{action}: {combined[-600:]}", paths=[],
-                    status="ok" if ok else "failed")
+    store.add_extra(
+        kind="pacman",
+        name=pkg or "(all)",
+        version="",
+        detail=f"{action}: {combined[-600:]}",
+        paths=[],
+        status="ok" if ok else "failed",
+    )
     if not ok:
         raise HTTPException(502, f"batocera-store {action} failed: {combined[-400:]}")
-    return {"ok": True, "message": f"batocera-store {action} {pkg}".strip(),
-            "output_tail": combined[-800:]}
+    return {"ok": True, "message": f"batocera-store {action} {pkg}".strip(), "output_tail": combined[-800:]}
 
 
 class AppImageInstallIn(BaseModel):
@@ -2027,8 +2272,7 @@ def _launcher_name(slug: str) -> str:
 def _preset_target(slug: str, filename: str) -> tuple[dict, str, str]:
     """(config, binary path, launcher path or '' when hidden)."""
     cfg = presets.config(slug)
-    return (cfg, f"{cfg['dir']}/{filename}",
-            presets.launcher_path(slug, cfg, _launcher_name(slug)))
+    return (cfg, f"{cfg['dir']}/{filename}", presets.launcher_path(slug, cfg, _launcher_name(slug)))
 
 
 def _write_launcher(launcher: str, dest: str, cfg: dict, previous: str = "") -> str:
@@ -2038,9 +2282,12 @@ def _write_launcher(launcher: str, dest: str, cfg: dict, previous: str = "") -> 
             ssh(f"rm -f {_shell_quote(previous)}", timeout=15)
         return ""
     ssh_or_404(f"mkdir -p {_shell_quote(launcher.rsplit('/', 1)[0])}", timeout=30)
-    ssh(f"cat > {_shell_quote(launcher)} <<'EOS'\n"
+    ssh(
+        f"cat > {_shell_quote(launcher)} <<'EOS'\n"
         f"{_appimage_launcher_script(dest, cfg)}EOS\n"
-        f"chmod +x {_shell_quote(launcher)}", timeout=60)
+        f"chmod +x {_shell_quote(launcher)}",
+        timeout=60,
+    )
     return launcher
 
 
@@ -2084,12 +2331,14 @@ echo INSTALL_DONE
             ssh_exec.scp_upload(conn, src, dest, timeout=1800)
         except Exception as e:
             raise HTTPException(502, f"upload to box failed: {e}")
-        script = (f"chmod +x {_shell_quote(dest)}\n"
-                  f"cat > {_shell_quote(launcher)} <<'EOS'\n"
-                  f"{_appimage_launcher_script(dest)}EOS\n"
-                  f"chmod +x {_shell_quote(launcher)}\n"
-                  f"test -x {_shell_quote(dest)} && echo BINARY_OK\n"
-                  f"echo INSTALL_DONE\n")
+        script = (
+            f"chmod +x {_shell_quote(dest)}\n"
+            f"cat > {_shell_quote(launcher)} <<'EOS'\n"
+            f"{_appimage_launcher_script(dest)}EOS\n"
+            f"chmod +x {_shell_quote(launcher)}\n"
+            f"test -x {_shell_quote(dest)} && echo BINARY_OK\n"
+            f"echo INSTALL_DONE\n"
+        )
         rc, out, err = ssh(script, timeout=120)
         combined = (out + err).strip()
         source = f"upload:{filename}"
@@ -2097,16 +2346,35 @@ echo INSTALL_DONE
     else:
         raise HTTPException(400, "provide either url or upload_id")
     if rc != 0 or "BINARY_OK" not in combined:
-        store.add_extra(kind="appimage", name=slug, version="", sha256=sha,
-                        detail=combined[-1000:], paths=[dest, launcher], status="failed")
+        store.add_extra(
+            kind="appimage",
+            name=slug,
+            version="",
+            sha256=sha,
+            detail=combined[-1000:],
+            paths=[dest, launcher],
+            status="failed",
+        )
         raise HTTPException(502, f"AppImage install failed: {combined[-400:]}")
-    extra_id = store.add_extra(kind="appimage", name=slug, version="", sha256=sha,
-                               detail=f"source={source}", paths=[dest, launcher],
-                               status="installed")
+    extra_id = store.add_extra(
+        kind="appimage",
+        name=slug,
+        version="",
+        sha256=sha,
+        detail=f"source={source}",
+        paths=[dest, launcher],
+        status="installed",
+    )
     _event("extras", f"appimage {slug} installed (#{extra_id})")
-    return {"ok": True, "id": extra_id, "slug": slug, "dest": dest, "launcher": launcher,
-            "message": "Installed as a Port — refresh gamelists in EmulationStation "
-                       "(Start > Game Settings > Refresh gamelists)."}
+    return {
+        "ok": True,
+        "id": extra_id,
+        "slug": slug,
+        "dest": dest,
+        "launcher": launcher,
+        "message": "Installed as a Port — refresh gamelists in EmulationStation "
+        "(Start > Game Settings > Refresh gamelists).",
+    }
 
 
 class PresetInstallIn(BaseModel):
@@ -2141,6 +2409,7 @@ def _safe_path(path: str) -> bool:
 def _same_version(a: str, b: str) -> bool:
     def norm(v: str) -> str:
         return (v or "").strip().lstrip("vV").lower()
+
     return bool(a) and bool(b) and norm(a) == norm(b)
 
 
@@ -2151,16 +2420,21 @@ def _clonehero_state() -> dict:
     """Locate Clone Hero however it was installed (our tar, manual copy...)."""
     recipe = extras_mod.clonehero_recipe()
     cfg = presets.config("clonehero")
-    candidates = [cfg["dir"], recipe["install_dir"], paths.get("system") + "/clonehero",
-                  paths.get("roms") + "/ports/CloneHero"]
+    candidates = [
+        cfg["dir"],
+        recipe["install_dir"],
+        paths.get("system") + "/clonehero",
+        paths.get("roms") + "/ports/CloneHero",
+    ]
     seen, binary, root = set(), "", ""
     for base in candidates:
         if not base or base in seen:
             continue
         seen.add(base)
         rc, out, _ = ssh(
-            f"find {_shell_quote(base)} -maxdepth 4 -type f -name clonehero "
-            f"-perm -u+x 2>/dev/null | head -1", timeout=30)
+            f"find {_shell_quote(base)} -maxdepth 4 -type f -name clonehero -perm -u+x 2>/dev/null | head -1",
+            timeout=30,
+        )
         if rc == 0 and out.strip():
             binary = out.strip()
             root = base
@@ -2178,8 +2452,14 @@ def _clonehero_state() -> dict:
     songs = paths.get("system") + "/.clonehero/Songs"
     rcs, outs, _ = ssh(f"ls -1 {_shell_quote(songs)} 2>/dev/null | wc -l", timeout=15)
     songs_count = int(outs.strip()) if rcs == 0 and outs.strip().isdigit() else 0
-    return {"binary": binary, "root": root, "installed": bool(binary),
-            "version": version, "songs_dir": songs, "songs_count": songs_count}
+    return {
+        "binary": binary,
+        "root": root,
+        "installed": bool(binary),
+        "version": version,
+        "songs_dir": songs,
+        "songs_count": songs_count,
+    }
 
 
 def _migrate_presets_once() -> None:
@@ -2202,8 +2482,7 @@ def _migrate_presets_once() -> None:
 @app.get("/api/extras/preset-config")
 def preset_config_get(slug: str = ""):
     _migrate_presets_once()
-    slugs = ([slug] if slug else
-             [p["slug"] for p in extras_mod.PRESET_APPIMAGES] + ["clonehero"])
+    slugs = [slug] if slug else [p["slug"] for p in extras_mod.PRESET_APPIMAGES] + ["clonehero"]
     out = {}
     for s in slugs:
         cfg = presets.config(s)
@@ -2217,7 +2496,10 @@ def preset_config_get(slug: str = ""):
         rc, _, _ = ssh(f"test -x {_shell_quote(cfg['binary'])} && echo YES", timeout=15)
         cfg["installed"] = rc == 0 or bool((cfg.get("detected") or {}).get("installed"))
         if s == "clonehero":
-            rcs, outs, _ = ssh("readlink -f " + _shell_quote(paths.get("system") + "/.clonehero/Songs") + " 2>/dev/null", timeout=15)
+            rcs, outs, _ = ssh(
+                "readlink -f " + _shell_quote(paths.get("system") + "/.clonehero/Songs") + " 2>/dev/null",
+                timeout=15,
+            )
             cfg["songs_location"] = outs.strip() if rcs == 0 else ""
         out[s] = cfg
     return {"presets": out, "modes": list(presets.MODES)}
@@ -2245,10 +2527,9 @@ def preset_config_set(body: PresetConfigIn):
     launcher_now = ""
     if installed:
         launcher_now = _write_launcher(
-            presets.launcher_path(slug, cfg, _launcher_name(slug)), binary, cfg,
-            previous=prev_launcher)
-    _event("extras", f"preset {slug} config: dir={cfg['dir']} "
-                              f"launcher={cfg['launcher_mode']}")
+            presets.launcher_path(slug, cfg, _launcher_name(slug)), binary, cfg, previous=prev_launcher
+        )
+    _event("extras", f"preset {slug} config: dir={cfg['dir']} launcher={cfg['launcher_mode']}")
     cfg["binary"] = binary
     cfg["launcher_effective"] = launcher_now
     cfg["installed"] = installed
@@ -2263,10 +2544,10 @@ def appimage_install_preset(body: PresetInstallIn):
     slug = preset["slug"]
     cfg, dest, launcher = _preset_target(slug, preset["asset"])
     script = f"""
-mkdir -p {_shell_quote(cfg['dir'])}
-curl -fsSL -o {_shell_quote(dest)} {_shell_quote(preset['url'])} || wget -q -O {_shell_quote(dest)} {_shell_quote(preset['url'])}
+mkdir -p {_shell_quote(cfg["dir"])}
+curl -fsSL -o {_shell_quote(dest)} {_shell_quote(preset["url"])} || wget -q -O {_shell_quote(dest)} {_shell_quote(preset["url"])}
 ACTUAL=$(sha256sum {_shell_quote(dest)} | cut -d' ' -f1)
-[ "$ACTUAL" = "{preset['sha256']}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}
+[ "$ACTUAL" = "{preset["sha256"]}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}
 chmod +x {_shell_quote(dest)}
 test -x {_shell_quote(dest)} && echo BINARY_OK
 echo INSTALL_DONE
@@ -2274,21 +2555,41 @@ echo INSTALL_DONE
     rc, out, err = ssh(script, timeout=1800)
     combined = (out + err).strip()
     if rc != 0 or "BINARY_OK" not in combined:
-        store.add_extra(kind="appimage", name=slug, version=preset["version"],
-                        sha256=preset["sha256"], detail=combined[-1000:],
-                        paths=[dest], status="failed")
+        store.add_extra(
+            kind="appimage",
+            name=slug,
+            version=preset["version"],
+            sha256=preset["sha256"],
+            detail=combined[-1000:],
+            paths=[dest],
+            status="failed",
+        )
         raise HTTPException(502, f"preset install failed: {combined[-400:]}")
     launcher = _write_launcher(launcher, dest, cfg)
     paths_used = [dest] + ([launcher] if launcher else [])
     extra_id = store.add_extra(
-        kind="appimage", name=slug, version=preset["version"], sha256=preset["sha256"],
+        kind="appimage",
+        name=slug,
+        version=preset["version"],
+        sha256=preset["sha256"],
         detail=f"preset source={preset['url']} launcher={launcher or 'hidden'}",
-        paths=paths_used, status="installed")
+        paths=paths_used,
+        status="installed",
+    )
     _event("extras", f"preset {slug} installed (#{extra_id})")
-    hint = ("refresh gamelists in EmulationStation (Start > Game Settings > Refresh gamelists)"
-            if launcher else "it stays hidden from EmulationStation (no launcher)")
-    return {"ok": True, "id": extra_id, "slug": slug, "dest": dest, "launcher": launcher,
-            "message": f"{preset['title']} installed; {hint}."}
+    hint = (
+        "refresh gamelists in EmulationStation (Start > Game Settings > Refresh gamelists)"
+        if launcher
+        else "it stays hidden from EmulationStation (no launcher)"
+    )
+    return {
+        "ok": True,
+        "id": extra_id,
+        "slug": slug,
+        "dest": dest,
+        "launcher": launcher,
+        "message": f"{preset['title']} installed; {hint}.",
+    }
 
 
 class AppImageUninstallIn(BaseModel):
@@ -2298,8 +2599,7 @@ class AppImageUninstallIn(BaseModel):
 @app.post("/api/extras/appimage/uninstall")
 def appimage_uninstall(body: AppImageUninstallIn):
     slug = extras_mod.slugify_app_name(body.name)
-    latest = next((r for r in store.list_extras(200)
-                   if r["kind"] == "appimage" and r["name"] == slug), None)
+    latest = next((r for r in store.list_extras(200) if r["kind"] == "appimage" and r["name"] == slug), None)
     if not latest:
         raise HTTPException(404, "not installed by this manager")
     cfg = presets.config(slug)
@@ -2308,8 +2608,7 @@ def appimage_uninstall(body: AppImageUninstallIn):
     targets.add(cfg["dir"])
     if current_launcher:
         targets.add(current_launcher)
-    allowed = [p for p in targets
-               if p.startswith(paths.get("userdata") + "/") and ".." not in p]
+    allowed = [p for p in targets if p.startswith(paths.get("userdata") + "/") and ".." not in p]
     if not allowed:
         raise HTTPException(400, "no recorded paths to remove")
     quoted = " ".join(_shell_quote(p) for p in allowed)
@@ -2338,42 +2637,70 @@ def appimage_update_preset(body: PresetInstallIn):
     asset = latest.get("asset") or {}
     if not asset.get("url"):
         raise HTTPException(502, "asset not found in latest GitHub release")
-    rec = next((r for r in store.list_extras(200)
-                if r["kind"] == "appimage" and r["name"] == slug
-                and r["status"] == "installed"), None)
+    rec = next(
+        (
+            r
+            for r in store.list_extras(200)
+            if r["kind"] == "appimage" and r["name"] == slug and r["status"] == "installed"
+        ),
+        None,
+    )
     old_version = (rec or {}).get("version") or preset["version"]
-    if _same_version(latest.get("tag") or "", old_version) and \
-            asset.get("sha256") == (rec or {}).get("sha256"):
-        return {"ok": True, "updated": False, "version": old_version,
-                "message": f"Already up to date ({old_version})"}
+    if _same_version(latest.get("tag") or "", old_version) and asset.get("sha256") == (rec or {}).get(
+        "sha256"
+    ):
+        return {
+            "ok": True,
+            "updated": False,
+            "version": old_version,
+            "message": f"Already up to date ({old_version})",
+        }
     bak = f"{dest}.bak-{old_version}"
     verify = ""
     if asset.get("sha256"):
-        verify = (f'ACTUAL=$(sha256sum {_shell_quote(dest + ".new")} | cut -d" " -f1)\n'
-                  f'[ "$ACTUAL" = "{asset["sha256"]}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}\n')
+        verify = (
+            f'ACTUAL=$(sha256sum {_shell_quote(dest + ".new")} | cut -d" " -f1)\n'
+            f'[ "$ACTUAL" = "{asset["sha256"]}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}\n'
+        )
     script = f"""
-curl -fsSL -o {_shell_quote(dest + '.new')} {_shell_quote(asset['url'])} || wget -q -O {_shell_quote(dest + '.new')} {_shell_quote(asset['url'])}
-{verify}chmod +x {_shell_quote(dest + '.new')}
+curl -fsSL -o {_shell_quote(dest + ".new")} {_shell_quote(asset["url"])} || wget -q -O {_shell_quote(dest + ".new")} {_shell_quote(asset["url"])}
+{verify}chmod +x {_shell_quote(dest + ".new")}
 mv {_shell_quote(dest)} {_shell_quote(bak)}
-mv {_shell_quote(dest + '.new')} {_shell_quote(dest)}
+mv {_shell_quote(dest + ".new")} {_shell_quote(dest)}
 test -x {_shell_quote(dest)} && echo BINARY_OK
 echo UPDATE_DONE
 """
     rc, out, err = ssh(script, timeout=1800)
     combined = (out + err).strip()
     if rc != 0 or "BINARY_OK" not in combined:
-        store.add_extra(kind="appimage", name=slug, version=latest.get("tag") or "",
-                        sha256=asset.get("sha256") or "", detail=combined[-1000:],
-                        paths=[dest, launcher, bak], status="failed")
+        store.add_extra(
+            kind="appimage",
+            name=slug,
+            version=latest.get("tag") or "",
+            sha256=asset.get("sha256") or "",
+            detail=combined[-1000:],
+            paths=[dest, launcher, bak],
+            status="failed",
+        )
         raise HTTPException(502, f"update failed: {combined[-400:]}")
-    extra_id = store.add_extra(kind="appimage", name=slug, version=latest.get("tag") or "",
-                               sha256=asset.get("sha256") or "",
-                               detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak})",
-                               paths=[dest, launcher, bak], status="installed")
+    extra_id = store.add_extra(
+        kind="appimage",
+        name=slug,
+        version=latest.get("tag") or "",
+        sha256=asset.get("sha256") or "",
+        detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak})",
+        paths=[dest, launcher, bak],
+        status="installed",
+    )
     _event("extras", f"preset {slug} updated {old_version} -> {latest.get('tag')}")
-    return {"ok": True, "updated": True, "id": extra_id, "from": old_version,
-            "to": latest.get("tag"),
-            "message": f"Updated {slug}: {old_version} -> {latest.get('tag')} (previous kept as .bak)"}
+    return {
+        "ok": True,
+        "updated": True,
+        "id": extra_id,
+        "from": old_version,
+        "to": latest.get("tag"),
+        "message": f"Updated {slug}: {old_version} -> {latest.get('tag')} (previous kept as .bak)",
+    }
 
 
 @app.post("/api/extras/clonehero/update")
@@ -2392,45 +2719,64 @@ def clonehero_update():
     rec = store.latest_extra("clonehero")
     old_version = (rec or {}).get("version") or recipe["version"]
     if _same_version(latest.get("tag") or "", old_version):
-        return {"ok": True, "updated": False, "version": old_version,
-                "message": f"Already up to date ({old_version})"}
+        return {
+            "ok": True,
+            "updated": False,
+            "version": old_version,
+            "message": f"Already up to date ({old_version})",
+        }
     cfg = presets.config("clonehero")
     install_dir = cfg["dir"]
     bak_dir = f"{install_dir}/Standalone.bak-{old_version}"
     verify = ""
     if asset.get("sha256"):
-        verify = ('ACTUAL=$(sha256sum clonehero-linux.tar | cut -d" " -f1)\n'
-                  f'[ "$ACTUAL" = "{asset["sha256"]}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}\n')
+        verify = (
+            'ACTUAL=$(sha256sum clonehero-linux.tar | cut -d" " -f1)\n'
+            f'[ "$ACTUAL" = "{asset["sha256"]}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}\n'
+        )
     script = f"""
 cd /tmp && rm -f clonehero-linux.tar
-curl -fsSL -o clonehero-linux.tar {_shell_quote(asset['url'])} || wget -q -O clonehero-linux.tar {_shell_quote(asset['url'])}
+curl -fsSL -o clonehero-linux.tar {_shell_quote(asset["url"])} || wget -q -O clonehero-linux.tar {_shell_quote(asset["url"])}
 {verify}mkdir -p {_shell_quote(install_dir)}
 mv {_shell_quote(install_dir + "/Standalone")} {_shell_quote(bak_dir)}
 tar -xf clonehero-linux.tar -C {_shell_quote(install_dir)}
-chmod +x {_shell_quote(recipe['binary'])}
-test -x {_shell_quote(recipe['binary'])} && echo BINARY_OK
+chmod +x {_shell_quote(recipe["binary"])}
+test -x {_shell_quote(recipe["binary"])} && echo BINARY_OK
 echo UPDATE_DONE
 """
     rc, out, err = ssh(script, timeout=1800)
     combined = (out + err).strip()
     if rc != 0 or "BINARY_OK" not in combined:
-        store.add_extra(kind="recipe", name="clonehero", version=latest.get("tag") or "",
-                        sha256=asset.get("sha256") or "", detail=combined[-1200:],
-                        paths=[recipe["install_dir"], recipe["launcher"], bak_dir],
-                        status="failed")
+        store.add_extra(
+            kind="recipe",
+            name="clonehero",
+            version=latest.get("tag") or "",
+            sha256=asset.get("sha256") or "",
+            detail=combined[-1200:],
+            paths=[recipe["install_dir"], recipe["launcher"], bak_dir],
+            status="failed",
+        )
         raise HTTPException(502, f"Clone Hero update failed: {combined[-400:]}")
     launcher = _write_launcher(recipe["launcher"], recipe["binary"], cfg)
     extra_id = store.add_extra(
-        kind="recipe", name="clonehero", version=latest.get("tag") or "",
+        kind="recipe",
+        name="clonehero",
+        version=latest.get("tag") or "",
         sha256=asset.get("sha256") or "",
         detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak_dir})",
         paths=[install_dir] + ([launcher] if launcher else []) + [bak_dir],
-        status="installed")
+        status="installed",
+    )
     _event("extras", f"clonehero updated {old_version} -> {latest.get('tag')}")
-    return {"ok": True, "updated": True, "id": extra_id, "from": old_version,
-            "to": latest.get("tag"),
-            "message": f"Clone Hero updated: {old_version} -> {latest.get('tag')} "
-                       "(previous kept as Standalone.bak; songs untouched)"}
+    return {
+        "ok": True,
+        "updated": True,
+        "id": extra_id,
+        "from": old_version,
+        "to": latest.get("tag"),
+        "message": f"Clone Hero updated: {old_version} -> {latest.get('tag')} "
+        "(previous kept as Standalone.bak; songs untouched)",
+    }
 
 
 @app.get("/api/extras/verify")
@@ -2441,29 +2787,33 @@ def extras_verify():
     recipe = extras_mod.clonehero_recipe()
     rc, _, _ = ssh("echo OK", timeout=15)
     if rc != 0:
-        return {"reachable": False,
-                "checks": [{"label": "SSH to Batocera", "ok": False,
-                            "detail": "box unreachable"}]}
+        return {
+            "reachable": False,
+            "checks": [{"label": "SSH to Batocera", "ok": False, "detail": "box unreachable"}],
+        }
     checks = []
 
     def run(label: str, cmd: str) -> None:
         rc2, out2, err2 = ssh(cmd, timeout=60)
         detail = (out2 + err2).strip()
-        checks.append({"label": label, "ok": rc2 == 0 and "MISSING" not in detail,
-                       "detail": detail[-200:]})
+        checks.append({"label": label, "ok": rc2 == 0 and "MISSING" not in detail, "detail": detail[-200:]})
 
     _ch = _clonehero_state()
-    checks.append({"label": "Clone Hero binary", "ok": _ch["installed"],
-                   "detail": _ch["binary"] or "not found"})
-    run("Clone Hero launcher",
-        f"test -f {_shell_quote(recipe['launcher']) if recipe['launcher'] else '/nonexistent'} && echo OK")
+    checks.append(
+        {"label": "Clone Hero binary", "ok": _ch["installed"], "detail": _ch["binary"] or "not found"}
+    )
+    run(
+        "Clone Hero launcher",
+        f"test -f {_shell_quote(recipe['launcher']) if recipe['launcher'] else '/nonexistent'} && echo OK",
+    )
     if _ch["installed"]:
-        run("Clone Hero shared libraries",
+        run(
+            "Clone Hero shared libraries",
             "ldd " + _shell_quote(_ch["binary"]) + " 2>/dev/null | grep 'not found' "
-            "&& echo MISSING || echo OK")
+            "&& echo MISSING || echo OK",
+        )
     run("Songs folder", f"test -d {_shell_quote(recipe['songs_dir'])} && echo OK")
-    run("Content Downloader (batocera-store)",
-        "batocera-store list-repositories >/dev/null 2>&1 && echo OK")
+    run("Content Downloader (batocera-store)", "batocera-store list-repositories >/dev/null 2>&1 && echo OK")
     for rec in store.list_extras(200):
         if rec["kind"] != "appimage" or rec["status"] != "installed":
             continue
@@ -2471,8 +2821,7 @@ def extras_verify():
         if paths:
             run(f"AppImage {rec['name']}", f"test -x {_shell_quote(paths[0])} && echo OK")
     latest = store.latest_extra("clonehero")
-    return {"reachable": True, "checks": checks,
-            "ledger_status": (latest or {}).get("status")}
+    return {"reachable": True, "checks": checks, "ledger_status": (latest or {}).get("status")}
 
 
 # --------------------------------------------------------------- static
@@ -2482,5 +2831,4 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC_DIR / "index.html",
-                        headers={"Cache-Control": "no-cache, must-revalidate"})
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache, must-revalidate"})
