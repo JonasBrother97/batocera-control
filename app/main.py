@@ -615,6 +615,18 @@ def audio_set_volume(body: AudioVolumeIn):
     }
 
 
+@app.post("/api/audio/test")
+def audio_test():
+    """Play Batocera's built-in test sound through the current default sink."""
+    rc, out, err = ssh(
+        "export XDG_RUNTIME_DIR=/var/run; paplay --device=@DEFAULT_SINK@ /usr/share/sounds/Mallet.wav",
+        timeout=30,
+    )
+    if rc != 0:
+        raise HTTPException(502, f"test sound failed: {(err or out).strip()[-300:]}")
+    return {"ok": True, "message": "test sound played on the Batocera default output"}
+
+
 # --------------------------------------------------------------- resolutions
 def _parse_wlr_randr(text: str) -> list[dict]:
     outputs: list[dict] = []
@@ -2241,7 +2253,7 @@ def _lichii_parse_dirs(text: str) -> list[str]:
     return [entries[i] for i in sorted(entries) if entries[i]]
 
 
-def _lichii_get_bool(text: str, section_name: str, key: str, default: bool = False) -> bool:
+def _lichii_get_value(text: str, section_name: str, key: str, default: str = "") -> str:
     section = ""
     for line in (text or "").splitlines():
         stripped = line.strip()
@@ -2251,8 +2263,33 @@ def _lichii_get_bool(text: str, section_name: str, key: str, default: bool = Fal
         if section == section_name and "=" in line:
             k, v = line.split("=", 1)
             if k.strip() == key:
-                return v.strip().lower() in ("true", "1", "yes", "on")
+                return v.strip()
     return default
+
+
+def _lichii_get_bool(text: str, section_name: str, key: str, default: bool = False) -> bool:
+    value = _lichii_get_value(text, section_name, key, "")
+    if not value:
+        return default
+    return value.lower() in ("true", "1", "yes", "on")
+
+
+_LICHII_AUDIO_ENGINES = {
+    "0": "auto",
+    "auto": "auto",
+    "1": "cubeb",
+    "cubeb": "cubeb",
+    "2": "sdl3",
+    "sdl3": "sdl3",
+    "3": "null",
+    "null": "null",
+}
+_LICHII_AUDIO_ENGINE_VALUES = {"auto": "0", "cubeb": "1", "sdl3": "2", "null": "3"}
+
+
+def _lichii_get_audio_engine(text: str) -> str:
+    raw = _lichii_get_value(text, "Audio", "output_engine", "0").lower()
+    return _LICHII_AUDIO_ENGINES.get(raw, "auto")
 
 
 def _lichii_get_ui_bool(text: str, key: str, default: bool = False) -> bool:
@@ -2269,15 +2306,30 @@ def _lichii_set_section_key(lines: list[str], section: str, key: str, value: str
         bounds = _lichii_section_bounds(lines, section)
     assert bounds is not None
     s0, s1 = bounds
+    marker = key + "\\default"
+    value_index = None
+    marker_index = None
     for i in range(s0 + 1, s1):
         stripped = lines[i].strip()
         if stripped.startswith(key + "="):
-            lines[i] = f"{key}={value}"
-            return
-        if stripped.startswith(key + "\\"):
-            # keep default marker lines untouched; search for the value line
-            continue
-    lines.insert(s1, f"{key}={value}")
+            value_index = i
+        elif stripped.startswith(marker + "="):
+            marker_index = i
+    if value_index is not None:
+        # Lichii's generic config reader ignores the value when "key\default=true";
+        # explicitly persist the written value so it survives the next launch.
+        lines[value_index] = f"{key}={value}"
+        if marker_index is not None:
+            lines[marker_index] = f"{marker}=false"
+        else:
+            lines.insert(value_index, f"{marker}=false")
+        return
+    if marker_index is not None:
+        lines[marker_index] = f"{marker}=false"
+        lines.insert(marker_index + 1, f"{key}={value}")
+    else:
+        lines.insert(s1, f"{marker}=false")
+        lines.insert(s1 + 1, f"{key}={value}")
 
 
 def _lichii_section_bounds(lines: list[str], name: str) -> tuple[int, int] | None:
@@ -2291,6 +2343,104 @@ def _lichii_section_bounds(lines: list[str], name: str) -> tuple[int, int] | Non
     return start, end
 
 
+_LICHII_SDL_BUTTON_TOKENS = {
+    "button_a": "b",
+    "button_b": "a",
+    "button_x": "y",
+    "button_y": "x",
+    "button_lstick": "leftstick",
+    "button_rstick": "rightstick",
+    "button_l": "leftshoulder",
+    "button_r": "rightshoulder",
+    "button_zl": "lefttrigger",
+    "button_zr": "righttrigger",
+    "button_plus": "start",
+    "button_minus": "back",
+    "button_dleft": "dpleft",
+    "button_dup": "dpup",
+    "button_dright": "dpright",
+    "button_ddown": "dpdown",
+    "button_slleft": "leftshoulder",
+    "button_srleft": "rightshoulder",
+    "button_home": "guide",
+    "button_screenshot": "misc1",
+    "button_slright": "leftshoulder",
+    "button_srright": "rightshoulder",
+}
+
+
+def _lichii_parse_sdl_mapping(log_line: str) -> tuple[str, dict[str, str]] | None:
+    m = re.search(r"LogJoystickDetails: SDL GUID ([0-9A-Fa-f]{32}).*?mapping: ([^\n]+)", log_line or "")
+    if not m:
+        return None
+    raw_guid = m.group(1)
+    # Lichii's GetGUID clears the controller-name CRC bytes 2..3.
+    guid = raw_guid[:4] + "0000" + raw_guid[8:]
+    parts = m.group(2).strip().split(",")
+    tokens: dict[str, str] = {}
+    for part in parts[2:]:
+        if ":" not in part:
+            continue
+        key, value = part.split(":", 1)
+        tokens[key.strip()] = value.strip()
+    if not tokens:
+        return None
+    return guid, tokens
+
+
+def _lichii_sdl_binding(guid: str, token: str, port: int = 0) -> str | None:
+    tok = (token or "").strip()
+    m = re.fullmatch(r"([+-]?)b(\d+)", tok)
+    if m:
+        return f"engine:sdl,port:{port},guid:{guid},button:{int(m.group(2))}"
+    m = re.fullmatch(r"([+-]?)a(\d+)", tok)
+    if m:
+        invert = "-" if m.group(1) == "-" else "+"
+        return f"engine:sdl,port:{port},guid:{guid},axis:{int(m.group(2))},threshold:0.5,invert:{invert}"
+    m = re.fullmatch(r"h(\d+)\.(\d+)", tok)
+    if m:
+        direction = {1: "up", 2: "right", 4: "down", 8: "left"}.get(int(m.group(2)))
+        if direction:
+            return f"engine:sdl,port:{port},guid:{guid},hat:{int(m.group(1))},direction:{direction}"
+    return None
+
+
+def _lichii_controller_bindings(log_line: str) -> dict[str, str]:
+    parsed = _lichii_parse_sdl_mapping(log_line)
+    if parsed is None:
+        return {}
+    guid, tokens = parsed
+    out: dict[str, str] = {}
+    for name, token_name in _LICHII_SDL_BUTTON_TOKENS.items():
+        token = tokens.get(token_name)
+        if not token:
+            continue
+        binding = _lichii_sdl_binding(guid, token)
+        if binding:
+            out["player_0_" + name] = f'"{binding}"'
+
+    def axis(token_name: str) -> int | None:
+        token = tokens.get(token_name, "")
+        m = re.search(r"a(\d+)$", token)
+        return int(m.group(1)) if m else None
+
+    for prefix, xt, yt in (
+        ("player_0_lstick", "leftx", "lefty"),
+        ("player_0_rstick", "rightx", "righty"),
+    ):
+        ax, ay = axis(xt), axis(yt)
+        if ax is None or ay is None:
+            continue
+        out[prefix] = (
+            f'"engine:sdl,port:0,guid:{guid},axis_x:{ax},axis_y:{ay},'
+            'offset_x:0.000000,offset_y:0.000000,invert_x:+,invert_y:+,deadzone:0.150000"'
+        )
+    if out:
+        out["player_0_type"] = "0"
+        out["player_0_connected"] = "true"
+    return out
+
+
 def _lichii_set_dirs(
     text: str,
     user_dirs: list[str],
@@ -2298,6 +2448,10 @@ def _lichii_set_dirs(
     force_x11: bool | None = None,
     fullscreen: bool | None = None,
     docked_mode: bool | None = None,
+    audio_engine: str | None = None,
+    audio_volume: int | None = None,
+    audio_muted: bool | None = None,
+    controller_log: str | None = None,
 ) -> str:
     existing = _lichii_parse_dirs(text)
     builtins = [d for d in existing if d in _LICHII_BUILTIN_DIRS]
@@ -2350,6 +2504,20 @@ def _lichii_set_dirs(
         _lichii_set_section_key(lines, "UI", "fullscreen", "true" if fullscreen else "false")
     if docked_mode is not None:
         _lichii_set_section_key(lines, "System", "use_docked_mode", "1" if docked_mode else "0")
+    if audio_engine is not None:
+        _lichii_set_section_key(
+            lines,
+            "Audio",
+            "output_engine",
+            _LICHII_AUDIO_ENGINE_VALUES.get(audio_engine, "0"),
+        )
+    if audio_volume is not None:
+        _lichii_set_section_key(lines, "Audio", "volume", str(audio_volume))
+    if audio_muted is not None:
+        _lichii_set_section_key(lines, "Audio", "audio_muted", "true" if audio_muted else "false")
+    if controller_log:
+        for key, value in _lichii_controller_bindings(controller_log).items():
+            _lichii_set_section_key(lines, "Controls", key, value)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -2392,7 +2560,7 @@ def _install_lichii_theme_assets() -> None:
             raise HTTPException(502, f"failed to install theme asset {name}: {(err or out).strip()[-200:]}")
 
 
-def _write_lichii_system_entry() -> None:
+def _write_lichii_system_entry(hotkey_exit: bool = True) -> None:
     from xml.sax.saxutils import escape
 
     _install_lichii_theme_assets()
@@ -2402,6 +2570,7 @@ def _write_lichii_system_entry() -> None:
     appimage = system + "/lichii/appimages/lichii-linux-x86_64-pgo.AppImage"
     stop_script = system + "/lichii/stop-lichii.sh"
     hotkey_script = system + "/lichii/hotkey-context.py"
+    hotkey_watch = system + "/lichii/hotkey-watch.py"
     stop_body = (
         "#!/bin/sh\n"
         f"pkill -f {_shell_quote(appimage)} 2>/dev/null || true\n"
@@ -2433,23 +2602,102 @@ def _write_lichii_system_entry() -> None:
     _write_remote_text(
         hotkey_script, hotkey_body, os.path.join(tempfile.gettempdir(), "hotkey-context.py.new")
     )
+    watch_body = (
+        "#!/usr/bin/env python3\n"
+        "import select\n"
+        "import subprocess\n"
+        "from evdev import InputDevice, ecodes, list_devices\n"
+        "\n"
+        f"STOP = {stop_script!r}\n"
+        "HOTKEYS = {314, 316}\n"
+        "START = 315\n"
+        "\n"
+        "def main():\n"
+        "    devices = {}\n"
+        "    for path in list_devices():\n"
+        "        try:\n"
+        "            dev = InputDevice(path)\n"
+        "        except OSError:\n"
+        "            continue\n"
+        "        keys = set(dev.capabilities().get(ecodes.EV_KEY, []))\n"
+        "        if dev.name != 'batocera hotkeys' and START in keys and (keys & HOTKEYS):\n"
+        "            devices[dev.fd] = (dev, set())\n"
+        "        else:\n"
+        "            dev.close()\n"
+        "    if not devices:\n"
+        "        return\n"
+        "    try:\n"
+        "        while True:\n"
+        "            ready, _, _ = select.select(list(devices), [], [], 1.0)\n"
+        "            for fd in ready:\n"
+        "                dev, pressed = devices[fd]\n"
+        "                try:\n"
+        "                    events = dev.read()\n"
+        "                except OSError:\n"
+        "                    return\n"
+        "                for ev in events:\n"
+        "                    if ev.type != ecodes.EV_KEY:\n"
+        "                        continue\n"
+        "                    if ev.value:\n"
+        "                        pressed.add(ev.code)\n"
+        "                    else:\n"
+        "                        pressed.discard(ev.code)\n"
+        "                    if START in pressed and (pressed & HOTKEYS):\n"
+        "                        subprocess.run([STOP], check=False)\n"
+        "                        return\n"
+        "    finally:\n"
+        "        for dev, _ in devices.values():\n"
+        "            dev.close()\n"
+        "\n"
+        "if __name__ == '__main__':\n"
+        "    main()\n"
+    )
+    _write_remote_text(hotkey_watch, watch_body, os.path.join(tempfile.gettempdir(), "hotkey-watch.py.new"))
     ssh(
-        f"chmod 755 {_shell_quote(stop_script)} {_shell_quote(hotkey_script)} && echo OK",
+        f"chmod 755 {_shell_quote(stop_script)} {_shell_quote(hotkey_script)} "
+        f"{_shell_quote(hotkey_watch)} && echo OK",
         timeout=20,
     )
+    hotkey_set = (
+        f"/usr/bin/python3 {_shell_quote(hotkey_script)} set >/dev/null 2>&1\n" if hotkey_exit else ""
+    )
+    hotkey_reset = (
+        f"/usr/bin/python3 {_shell_quote(hotkey_script)} reset >/dev/null 2>&1\n" if hotkey_exit else ""
+    )
+    watch_start = (
+        f"/usr/bin/python3 {_shell_quote(hotkey_watch)} >/dev/null 2>&1 &\nWATCH_PID=$!\n"
+        if hotkey_exit
+        else ""
+    )
+    watch_stop = '[ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null || true\n' if hotkey_exit else ""
     script = (
         "#!/bin/bash\n"
         'ROM="$1"\n'
         "cd /userdata/system\n"
         "unclutter-remote -s\n"
-        f"/usr/bin/python3 {_shell_quote(hotkey_script)} set >/dev/null 2>&1\n"
-        f"'{appimage}' --fullscreen \"$ROM\"\n"
+        f"{hotkey_set}"
+        f"{watch_start}"
+        f'if [ -n "$ROM" ]; then\n'
+        f"  '{appimage}' --fullscreen \"$ROM\"\n"
+        "else\n"
+        f"  '{appimage}' --fullscreen\n"
+        "fi\n"
         "unclutter-remote -h\n"
-        f"/usr/bin/python3 {_shell_quote(hotkey_script)} reset >/dev/null 2>&1\n"
+        f"{watch_stop}"
+        f"{hotkey_reset}"
     )
     tmp = os.path.join(tempfile.gettempdir(), "lichii-run.sh.new")
     _write_remote_text(launcher, script, tmp)
     ssh(f"chmod 755 {_shell_quote(launcher)} && echo OK", timeout=20)
+    port_launcher = presets.launcher_path("lichii", presets.config("lichii"), "Lichii.sh")
+    if port_launcher and port_launcher.startswith(paths.get("userdata") + "/"):
+        port_script = f"#!/bin/bash\nexec {_shell_quote(launcher)}\n"
+        _write_remote_text(
+            port_launcher,
+            port_script,
+            os.path.join(tempfile.gettempdir(), "Lichii.sh.new"),
+        )
+        ssh(f"chmod 755 {_shell_quote(port_launcher)} && echo OK", timeout=20)
     roms_dir = roms + "/switch2"
     cfg = f"""<?xml version="1.0" encoding="UTF-8"?>
 <systemList>
@@ -2470,6 +2718,12 @@ def _write_lichii_system_entry() -> None:
     cfg_path = system + "/configs/emulationstation/es_systems_switch2.cfg"
     tmp2 = os.path.join(tempfile.gettempdir(), "es_systems_switch2.cfg.new")
     _write_remote_text(cfg_path, cfg, tmp2)
+
+
+def _ensure_lichii_integration(slug: str) -> None:
+    """Lichii needs its Switch 2 system entry, launcher, hotkeys and theme wired by the app."""
+    if slug == "lichii":
+        _write_lichii_system_entry()
 
 
 def _write_remote_text(path: str, content: str, remote_tmp: str) -> str:
@@ -2495,13 +2749,30 @@ def _write_remote_text(path: str, content: str, remote_tmp: str) -> str:
 
 def _lichii_payload(paths_map: dict[str, str]) -> dict:
     path = _lichii_active_config(paths_map)
-    rc, out, _ = ssh(f"test -f {_shell_quote(path)} && cat {_shell_quote(path)}", timeout=30)
-    text = out if rc == 0 else ""
+    pending = path + ".pending"
+    rc, out, _ = ssh(
+        f"p={_shell_quote(path)}; pp={_shell_quote(pending)}; "
+        'if [ -f "$pp" ]; then echo PP; cat "$pp"; '
+        'elif [ -f "$p" ]; then echo PA; cat "$p"; else echo NONE; fi',
+        timeout=30,
+    )
+    first, _, text = out.partition("\n")
+    pending_apply = rc == 0 and first.strip() == "PP"
+    config_exists = rc == 0 and first.strip() in ("PP", "PA")
     all_dirs = _lichii_parse_dirs(text)
     user_dirs = [d for d in all_dirs if d not in _LICHII_BUILTIN_DIRS]
+    system = paths_map.get("system") or paths.get("system")
+    launcher = system + "/lichii/launch/lichii-run.sh"
+    stop_script = system + "/lichii/stop-lichii.sh"
+    raw_volume = _lichii_get_value(text, "Audio", "volume", "100")
+    try:
+        audio_volume = max(0, min(100, int(raw_volume)))
+    except ValueError:
+        audio_volume = 100
     return {
         "config_path": path,
-        "config_exists": rc == 0,
+        "config_exists": config_exists,
+        "pending_apply": pending_apply,
         "game_dirs": user_dirs,
         "data_dir": paths_map["data"],
         "keys_linked": _remote_truth(f"test -L {_shell_quote(paths_map['data'] + '/keys')} && echo YES"),
@@ -2515,6 +2786,16 @@ def _lichii_payload(paths_map: dict[str, str]) -> dict:
         "force_x11": _lichii_get_ui_bool(text, "gui_force_x11", False),
         "fullscreen": _lichii_get_ui_bool(text, "fullscreen", False),
         "docked_mode": _lichii_get_bool(text, "System", "use_docked_mode", False),
+        "audio_engine": _lichii_get_audio_engine(text),
+        "audio_volume": audio_volume,
+        "audio_muted": _lichii_get_bool(text, "Audio", "audio_muted", False),
+        "hotkey_exit": _remote_truth(
+            f"test -x {_shell_quote(launcher)} && test -x {_shell_quote(stop_script)} && "
+            f"test -x {_shell_quote(system + '/lichii/hotkey-watch.py')} && "
+            f"grep -q 'hotkey-context.py' {_shell_quote(launcher)} && "
+            f"grep -q 'hotkey-watch.py' {_shell_quote(launcher)} && echo YES"
+        ),
+        "controller_mapped": "engine:sdl," in _lichii_get_value(text, "Controls", "player_0_button_a", ""),
     }
 
 
@@ -2532,6 +2813,11 @@ class LichiiFoldersIn(BaseModel):
     force_x11: bool | None = None
     fullscreen: bool | None = None
     docked_mode: bool | None = None
+    audio_engine: str | None = None
+    audio_volume: int | None = None
+    audio_muted: bool | None = None
+    hotkey_exit: bool | None = None
+    configure_controller: bool | None = None
 
 
 @app.get("/api/extras/lichii/config")
@@ -2542,6 +2828,11 @@ def lichii_config_get():
 @app.post("/api/extras/lichii/config")
 def lichii_config_set(body: LichiiFoldersIn):
     paths_map = _lichii_paths()
+    paths_map["system"] = paths.get("system")
+    if body.audio_engine is not None and body.audio_engine not in _LICHII_AUDIO_ENGINE_VALUES:
+        raise HTTPException(400, "invalid Lichii audio engine")
+    if body.audio_volume is not None and not (0 <= body.audio_volume <= 100):
+        raise HTTPException(400, "Lichii audio volume must be between 0 and 100")
     userdata = paths.get("userdata")
     dirs: list[str] = []
     for raw in body.game_dirs:
@@ -2589,8 +2880,19 @@ def lichii_config_set(body: LichiiFoldersIn):
             timeout=30,
         )
     cfg_path = _lichii_active_config(paths_map)
-    rc, out, _ = ssh(f"test -f {_shell_quote(cfg_path)} && cat {_shell_quote(cfg_path)}", timeout=30)
+    pending = cfg_path + ".pending"
+    source_path = pending if _remote_truth(f"test -f {_shell_quote(pending)} && echo YES") else cfg_path
+    rc, out, _ = ssh(f"test -f {_shell_quote(source_path)} && cat {_shell_quote(source_path)}", timeout=30)
     text = out if rc == 0 else ""
+    controller_log = ""
+    if body.configure_controller is not False:
+        log_path = paths_map["data"] + "/log/eden_log.txt"
+        _rc_log, out_log, _ = ssh(
+            f"grep -h 'LogJoystickDetails:' {_shell_quote(log_path)} "
+            f"{_shell_quote(log_path + '.old.txt')} 2>/dev/null | tail -1",
+            timeout=20,
+        )
+        controller_log = (out_log or "").strip()
     new_text = _lichii_set_dirs(
         text,
         dirs,
@@ -2598,12 +2900,15 @@ def lichii_config_set(body: LichiiFoldersIn):
         force_x11=body.force_x11,
         fullscreen=body.fullscreen,
         docked_mode=body.docked_mode,
+        audio_engine=body.audio_engine,
+        audio_volume=body.audio_volume,
+        audio_muted=body.audio_muted,
+        controller_log=controller_log,
     )
     running = _remote_truth(
         "ps -ef | grep -F '/userdata/system/lichii/appimages/' | grep -v grep | grep -q . && echo YES"
     )
     if running:
-        pending = cfg_path + ".pending"
         _write_remote_text(pending, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.pending"))
         watcher = os.path.join(paths.get("system"), "lichii", "apply-config.sh")
         script = (
@@ -2626,16 +2931,16 @@ def lichii_config_set(body: LichiiFoldersIn):
             timeout=20,
         )
         message = (
-            "Lichii folders saved; Nintendo Switch 2 system entry updated. Lichii is running: "
-            "the new config will be applied automatically when it closes."
+            "Lichii settings saved; firmware/theme/system entry and launcher updated. "
+            "Lichii is running: the new config will be applied automatically when it closes."
         )
     else:
         _write_remote_text(
             cfg_path, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.ini.new")
         )
-        message = "Lichii folders saved; Nintendo Switch 2 system entry updated (restart EmulationStation to show it)"
-    _write_lichii_system_entry()
-    _event("extras", f"lichii folders updated: {', '.join(dirs) or 'none'}")
+        message = "Lichii settings saved; firmware/theme/system entry and launcher updated"
+    _write_lichii_system_entry(hotkey_exit=True if body.hotkey_exit is None else body.hotkey_exit)
+    _event("extras", f"lichii setup updated: dirs={', '.join(dirs) or 'none'}")
     payload = _lichii_payload(paths_map)
     return {"ok": True, "message": message, **payload}
 
@@ -3160,6 +3465,7 @@ echo INSTALL_DONE
         paths=[dest, launcher],
         status="installed",
     )
+    _ensure_lichii_integration(slug)
     _event("extras", f"appimage {slug} installed (#{extra_id})")
     reloaded = _reload_gamelists_quiet() if launcher else False
     refresh_msg = (
@@ -3337,6 +3643,8 @@ def preset_config_set(body: PresetConfigIn):
         launcher_now = _write_launcher(
             presets.launcher_path(slug, cfg, _launcher_name(slug)), binary, cfg, previous=prev_launcher
         )
+        _ensure_lichii_integration(slug)
+        launcher_now = presets.launcher_path(slug, cfg, _launcher_name(slug))
     _event("extras", f"preset {slug} config: dir={cfg['dir']} launcher={cfg['launcher_mode']}")
     cfg["binary"] = binary
     cfg["launcher_effective"] = launcher_now
@@ -3374,6 +3682,7 @@ echo INSTALL_DONE
         )
         raise HTTPException(502, f"preset install failed: {combined[-400:]}")
     launcher = _write_launcher(launcher, dest, cfg)
+    _ensure_lichii_integration(slug)
     paths_used = [dest] + ([launcher] if launcher else [])
     extra_id = store.add_extra(
         kind="appimage",
@@ -3519,6 +3828,7 @@ echo UPDATE_DONE
         paths=[dest, launcher, bak],
         status="installed",
     )
+    _ensure_lichii_integration(slug)
     _event("extras", f"preset {slug} updated {old_version} -> {latest.get('tag')}")
     reloaded = _reload_gamelists_quiet() if launcher else False
     return {
