@@ -64,6 +64,21 @@ PRESET_APPIMAGES = [{
         "pt": "Emulador de Nintendo Switch (branch nx2, linhagem Eden/Yuzu). "
               "Build PGO recomendada pelo upstream. Roda pelo Ports; precisa das suas prod.keys em roms/switch.",
     },
+}, {
+    "slug": "heroic",
+    "title": "Heroic Games Launcher",
+    "launcher": "Heroic.sh",
+    "version": "v2.22.4",
+    "repo": "Heroic-Games-Launcher/HeroicGamesLauncher",
+    "asset": "Heroic-2.22.4-linux-x86_64.AppImage",
+    "url": ("https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/releases/download/"
+            "v2.22.4/Heroic-2.22.4-linux-x86_64.AppImage"),
+    "sha256": "1664fc3c8e746325f049273272a0eae5a7f653bd3eb4534c2e2a26ef90086e99",
+    "size": 151000000,
+    "description": {
+        "en": "Epic, GOG and Amazon games with Wine/Proton. First launch needs account login (keyboard/mouse).",
+        "pt": "Jogos de Epic, GOG e Amazon com Wine/Proton. Primeira abertura pede login da conta (teclado/mouse).",
+    },
 }]
 
 
