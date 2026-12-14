@@ -805,6 +805,14 @@ def reload_gamelists():
     return {"ok": True, "message": _reload_gamelists()}
 
 
+def _reload_gamelists_quiet() -> bool:
+    try:
+        _reload_gamelists()
+        return True
+    except Exception:
+        return False
+
+
 SCRAPER_SOURCES = ["ScreenScraper", "TheGamesDB", "HfsDB", "IGDB", "ArcadeDB"]
 SCRAPER_REGIONS = ["", "eu", "us", "jp", "wor"]
 SCRAPER_IMAGE_SOURCES = ["", "ss", "sstitle", "mixrbv1", "mixrbv2", "box-2D", "box-3D", "fanart"]
@@ -2400,8 +2408,11 @@ echo INSTALL_DONE
         status="installed",
     )
     _event("extras", f"clonehero installed (#{extra_id})")
+    reloaded = _reload_gamelists_quiet() if launcher else False
     where = (
-        "In EmulationStation: Start > Game Settings > Refresh gamelists, then open Ports."
+        "Gamelists reloaded; open Ports."
+        if launcher and reloaded
+        else "In EmulationStation: Start > Game Settings > Refresh gamelists, then open Ports."
         if launcher
         else "No launcher created, so it stays hidden from EmulationStation."
     )
@@ -2411,6 +2422,7 @@ echo INSTALL_DONE
         "sha1": actual_sha1,
         "libs_ok": libs_ok,
         "binary_ok": "BINARY_OK" in combined,
+        "gamelists_reloaded": reloaded,
         "message": f"Clone Hero installed. {where} First launch needs mouse/keyboard "
         f"for controller setup; songs live in {songs_dir}/.",
         "output_tail": combined[-800:],
@@ -2444,7 +2456,8 @@ def clonehero_uninstall(body: CloneUninstallIn):
     if latest:
         store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
     _event("extras", f"clonehero uninstalled (purge_data={body.purge_data})")
-    return {"ok": True, "removed": allowed}
+    reloaded = _reload_gamelists_quiet()
+    return {"ok": True, "removed": allowed, "gamelists_reloaded": reloaded}
 
 
 class SongsLocationIn(BaseModel):
@@ -2701,14 +2714,20 @@ echo INSTALL_DONE
         status="installed",
     )
     _event("extras", f"appimage {slug} installed (#{extra_id})")
+    reloaded = _reload_gamelists_quiet() if launcher else False
+    refresh_msg = (
+        "gamelists reloaded."
+        if reloaded
+        else "refresh gamelists in EmulationStation (Start > Game Settings > Refresh gamelists)."
+    )
     return {
         "ok": True,
         "id": extra_id,
         "slug": slug,
         "dest": dest,
         "launcher": launcher,
-        "message": "Installed as a Port — refresh gamelists in EmulationStation "
-        "(Start > Game Settings > Refresh gamelists).",
+        "gamelists_reloaded": reloaded,
+        "message": f"Installed as a Port — {refresh_msg}",
     }
 
 
@@ -2919,8 +2938,13 @@ echo INSTALL_DONE
         status="installed",
     )
     _event("extras", f"preset {slug} installed (#{extra_id})")
+    reloaded = _reload_gamelists_quiet() if launcher else False
     hint = (
-        "refresh gamelists in EmulationStation (Start > Game Settings > Refresh gamelists)"
+        (
+            "gamelists reloaded"
+            if reloaded
+            else "refresh gamelists in EmulationStation (Start > Game Settings > Refresh gamelists)"
+        )
         if launcher
         else "it stays hidden from EmulationStation (no launcher)"
     )
@@ -2930,6 +2954,7 @@ echo INSTALL_DONE
         "slug": slug,
         "dest": dest,
         "launcher": launcher,
+        "gamelists_reloaded": reloaded,
         "message": f"{preset['title']} installed; {hint}.",
     }
 
@@ -2959,7 +2984,8 @@ def appimage_uninstall(body: AppImageUninstallIn):
         raise HTTPException(502, f"uninstall failed: {(err or out).strip()[-300:]}")
     store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
     _event("extras", f"appimage {slug} uninstalled")
-    return {"ok": True, "removed": allowed}
+    reloaded = _reload_gamelists_quiet()
+    return {"ok": True, "removed": allowed, "gamelists_reloaded": reloaded}
 
 
 @app.post("/api/extras/appimage/update-preset")
@@ -3047,12 +3073,14 @@ echo UPDATE_DONE
         status="installed",
     )
     _event("extras", f"preset {slug} updated {old_version} -> {latest.get('tag')}")
+    reloaded = _reload_gamelists_quiet() if launcher else False
     return {
         "ok": True,
         "updated": True,
         "id": extra_id,
         "from": old_version,
         "to": latest.get("tag"),
+        "gamelists_reloaded": reloaded,
         "message": f"Updated {slug}: {old_version} -> {latest.get('tag')} (previous kept as .bak)",
     }
 
@@ -3122,12 +3150,14 @@ echo UPDATE_DONE
         status="installed",
     )
     _event("extras", f"clonehero updated {old_version} -> {latest.get('tag')}")
+    reloaded = _reload_gamelists_quiet() if launcher else False
     return {
         "ok": True,
         "updated": True,
         "id": extra_id,
         "from": old_version,
         "to": latest.get("tag"),
+        "gamelists_reloaded": reloaded,
         "message": f"Clone Hero updated: {old_version} -> {latest.get('tag')} "
         "(previous kept as Standalone.bak; songs untouched)",
     }
