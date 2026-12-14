@@ -2538,15 +2538,45 @@ def lichii_config_set(body: LichiiFoldersIn):
         hide_backend_warning=body.hide_backend_warning,
         force_x11=body.force_x11,
     )
-    _write_remote_text(cfg_path, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.ini.new"))
+    running = _remote_truth(
+        "ps -ef | grep -F '/userdata/system/lichii/appimages/' | grep -v grep | grep -q . && echo YES"
+    )
+    if running:
+        pending = cfg_path + ".pending"
+        _write_remote_text(pending, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.pending"))
+        watcher = os.path.join(paths.get("system"), "lichii", "apply-config.sh")
+        script = (
+            "#!/bin/sh\n"
+            "sleep 2\n"
+            "while ps -ef | grep -F '/userdata/system/lichii/appimages/' | grep -v grep >/dev/null 2>&1; do\n"
+            "  sleep 5\n"
+            "done\n"
+            "sleep 2\n"
+            f"if [ -f {_shell_quote(pending)} ]; then\n"
+            f"  cp {_shell_quote(pending)} {_shell_quote(cfg_path)}\n"
+            f"  rm -f {_shell_quote(pending)}\n"
+            "fi\n"
+        )
+        _write_remote_text(watcher, script, os.path.join(tempfile.gettempdir(), "lichii-apply-config.sh"))
+        ssh(
+            f"chmod 755 {_shell_quote(watcher)} && "
+            f"(ps -ef | grep '[a]pply-config\\.sh' | grep -v grep >/dev/null 2>&1 || "
+            f"nohup sh {_shell_quote(watcher)} >/dev/null 2>&1 &) ; echo OK",
+            timeout=20,
+        )
+        message = (
+            "Lichii folders saved; Nintendo Switch 2 system entry updated. Lichii is running: "
+            "the new config will be applied automatically when it closes."
+        )
+    else:
+        _write_remote_text(
+            cfg_path, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.ini.new")
+        )
+        message = "Lichii folders saved; Nintendo Switch 2 system entry updated (restart EmulationStation to show it)"
     _write_lichii_system_entry()
     _event("extras", f"lichii folders updated: {', '.join(dirs) or 'none'}")
     payload = _lichii_payload(paths_map)
-    return {
-        "ok": True,
-        "message": "Lichii folders saved; Nintendo Switch 2 system entry updated (restart EmulationStation to show it)",
-        **payload,
-    }
+    return {"ok": True, "message": message, **payload}
 
 
 # --------------------------------------------------------------- extras (ports recipes + pacman store)
