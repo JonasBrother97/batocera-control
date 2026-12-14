@@ -175,6 +175,11 @@
   .step{padding:4px 12px;border-radius:999px;border:1px solid var(--line2);color:var(--dim);font-size:12.5px;font-weight:600}
   .step.done{background:var(--grad);color:#fff;border-color:transparent}
   .step.cur{border-color:var(--acc);color:#ffd35c}
+  .stepnum{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;
+    background:var(--grad);color:#fff;font-weight:800;font-size:13px;margin-bottom:8px}
+  .stepbody{border-left:2px solid var(--line2);padding-left:14px;margin-left:12px;margin-top:-26px;padding-top:2px}
+  .upd-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+  .upd-actions .btn{flex:1;min-width:220px;margin:0}
   @media (max-width:900px){
     body{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
     header{grid-row:1;grid-column:1;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
@@ -309,65 +314,76 @@
   <!-- UPDATES -->
   <section class="tab" id="tab-updates">
     <div class="card">
-      <h2 data-i18n="upd.title">Install update / DLC (your file)</h2>
-      <div><label data-i18n="upd.platform">Platform / emulator</label><select id="upPlatform">
-            <option value="rpcs3">PS3 — RPCS3 (.pkg/.rap via --installpkg)</option>
-            <option value="switch-eden">Switch — Eden addon (.nsp/.xci → registered)</option>
-            <option value="ps4">PS4 — shadPS4 (extracted folders)</option>
-            <option value="xbox360">Xbox 360 — Xenia (TU/DLC packages)</option>
-            <option value="wiiu">Wii U — Cemu (extracted folders)</option>
-            <option value="psvita">PS Vita — Vita3K (.zip/.vpk)</option>
-            <option value="3ds">3DS — Azahar (.cia)</option>
-            <option value="psp">PSP — PPSSPP (DLC folders)</option>
-          </select></div>
-      <div><label data-i18n="upd.targetGame">Game</label><select id="upTarget"><option value="">—</option></select></div>
-      <div class="srcpick">
-        <label><input type="radio" name="upSource" value="upload" checked> <span data-i18n="upd.srcUpload">Upload from this computer</span></label>
-        <label><input type="radio" name="upSource" value="smb"> <span data-i18n="upd.srcSmb">SMB share</span></label>
-        <label><input type="radio" name="upSource" value="psn"> <span data-i18n="upd.srcPsn">PSN update server (Rusty-PSN style)</span></label>
+      <h2 data-i18n="upd.title2">Install update / DLC</h2>
+
+      <div class="stepnum">1</div>
+      <div class="stepbody">
+        <div class="row">
+          <div><label data-i18n="upd.platform">Platform / emulator</label>
+            <select id="upPlatform">
+              <option value="rpcs3">PS3 — RPCS3</option>
+              <option value="switch-eden">Switch — Eden</option>
+              <option value="ps4">PS4 — shadPS4</option>
+              <option value="xbox360">Xbox 360 — Xenia</option>
+              <option value="wiiu">Wii U — Cemu</option>
+              <option value="psvita">PS Vita — Vita3K</option>
+              <option value="3ds">3DS — Azahar</option>
+              <option value="psp">PSP — PPSSPP</option>
+            </select></div>
+          <div style="flex:2"><label data-i18n="upd.targetGame">Game</label>
+            <select id="upTarget"><option value="">—</option></select></div>
+        </div>
+        <div id="selGameInfo" class="dim" style="margin-top:6px"></div>
       </div>
 
-      <div id="srcUpload">
-        <div class="drop" id="drop"><span data-i18n="upd.drop">Drag the file here or</span>
-          <input type="file" id="upFile" style="display:inline;width:auto" accept=".pkg,.rap,.nsp,.xci"></div>
-        <progress id="upProg" value="0" max="100" style="display:none"></progress>
+      <div class="stepnum" style="margin-top:16px">2</div>
+      <div class="stepbody">
+        <div class="srcpick" style="margin-top:0">
+          <label><input type="radio" name="upSource" value="upload" checked> <span data-i18n="upd.srcUpload">Upload from this computer</span></label>
+          <label><input type="radio" name="upSource" value="smb"> <span data-i18n="upd.srcSmb">SMB share</span></label>
+          <label><input type="radio" name="upSource" value="psn"> <span data-i18n="upd.srcPsn">PSN (Sony servers)</span></label>
+        </div>
+
+        <div id="srcUpload">
+          <div class="drop" id="drop"><span data-i18n="upd.drop">Drag the .pkg/.rap/.nsp/.xci here or</span>
+            <input type="file" id="upFile" style="display:inline;width:auto" accept=".pkg,.rap,.nsp,.xci"></div>
+          <progress id="upProg" value="0" max="100" style="display:none"></progress>
+        </div>
+
+        <div id="srcSmb" style="display:none">
+          <div id="smbStatus" class="dim">…</div>
+          <div id="smbSources" class="dim"></div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><select id="smbScanSel"><option value="">—</option></select></div>
+            <div style="flex:0"><button class="btn secondary" id="btnSmbScan" data-i18n="smb.scan">Scan</button></div>
+          </div>
+          <div class="row" style="margin-top:6px">
+            <div><input id="smbPathInput" placeholder="roms/switch_update"></div>
+            <div style="flex:0"><button class="btn secondary" id="btnSmbGo" data-i18n="smb.open">Open</button></div>
+            <div style="flex:0"><button class="btn secondary" id="btnSmbUp" data-i18n="smb.up">Up</button></div>
+          </div>
+          <div class="smbentries" id="smbEntries" style="margin-top:8px"></div>
+          <div class="row" style="margin-top:8px;align-items:end">
+            <div style="flex:2"><input id="smbSelected" readonly placeholder="—"></div>
+            <div style="flex:0"><button class="btn secondary" id="btnSmbFetch" data-i18n="smb.fetch">Fetch from SMB</button></div>
+          </div>
+        </div>
+
+        <div id="srcPsn" style="display:none">
+          <p class="dim" data-i18n="psn.note2">Free title updates straight from Sony's servers by title ID (like Rusty-PSN). DLC is not available here (PSN store only).</p>
+          <div class="row" style="align-items:end">
+            <div style="flex:2"><input id="psnTitle" placeholder="BCUS98111"></div>
+            <div style="flex:0"><button class="btn secondary" id="btnPsnSearch" data-i18n="psn.search">Search updates</button></div>
+          </div>
+          <div id="psnResults"></div>
+        </div>
+
+        <div id="upAnalysis"></div>
       </div>
 
-      <div id="srcSmb" style="display:none">
-        <div id="smbStatus" class="dim">…</div>
-        <div id="smbSources" class="dim"></div>
-        <div class="row">
-          <div style="flex:2"><label data-i18n="smb.found">Found update/DLC files</label>
-            <input id="smbScanFilter" style="margin-bottom:6px" data-i18n-ph="smb.scanFilter">
-            <select id="smbScanSel"><option value="">—</option></select></div>
-          <div style="flex:0"><button class="btn secondary" id="btnSmbScan" data-i18n="smb.scan">Scan automatically</button></div>
-        </div>
-        <label data-i18n="smb.browse">Browse the share</label>
-        <div class="row">
-          <div><input id="smbPathInput" placeholder="roms/switch_update"></div>
-          <div style="flex:0"><button class="btn secondary" id="btnSmbGo" data-i18n="smb.open">Open</button></div>
-          <div style="flex:0"><button class="btn secondary" id="btnSmbUp" data-i18n="smb.up">Up</button></div>
-        </div>
-        <div class="smbentries" id="smbEntries" style="margin-top:8px"></div>
-        <div class="row">
-          <div><label data-i18n="smb.selected">Selected file</label><input id="smbSelected" readonly placeholder="—"></div>
-          <div style="flex:0"><button class="btn secondary" id="btnSmbFetch" data-i18n="smb.fetch">Fetch from SMB</button></div>
-        </div>
-      </div>
-
-      <div id="srcPsn" style="display:none">
-        <p class="dim" data-i18n="psn.note">Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).</p>
-        <div class="row">
-          <div><label>Title ID</label><input id="psnTitle" placeholder="BCES00065"></div>
-          <div style="flex:0"><button class="btn secondary" id="btnPsnSearch" data-i18n="psn.search">Search updates</button></div>
-        </div>
-        <div id="psnResults"></div>
-      </div>
-
-      <div id="upAnalysis"></div>
-      <div class="row" style="margin-top:12px">
-        <div><button class="btn" id="btnInstall" disabled style="width:100%" data-i18n="upd.install">Install on selected game</button></div>
-        <div><button class="btn secondary" id="btnBatch" data-requires-box disabled style="width:100%">Install ALL for this console (SMB)</button></div>
+      <div class="upd-actions">
+        <button class="btn" id="btnInstall" disabled data-i18n="upd.install">Install on selected game</button>
+        <button class="btn secondary" id="btnBatch" data-requires-box disabled data-i18n="upd.batchAll">Install ALL for this console (SMB)</button>
       </div>
       <div id="batchBox" style="display:none;margin-top:10px">
         <progress id="batchProg" value="0" max="100"></progress>
@@ -504,7 +520,7 @@ en:{
   "lib.titleId":"Title ID","lib.titleCol":"Title",
   "upd.title":"Install update / DLC (your file)",
   "upd.help":"Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.",
-  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console (SMB)","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
+  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console (SMB)","upd.title2":"Install update / DLC","psn.note2":"Free title updates straight from Sony's servers by title ID (like Rusty-PSN). DLC is not available here (PSN store only).","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
   "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games (Sony)","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
   "upd.install":"Install on selected game","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
@@ -552,7 +568,7 @@ pt:{
   "lib.titleId":"Title ID","lib.titleCol":"Título",
   "upd.title":"Instalar update / DLC (arquivo seu)",
   "upd.help":"Nada é baixado de terceiros: você fornece o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch); a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.",
-  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
+  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.title2":"Instalar update / DLC","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
   "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.srcPsn":"Servidor de updates PSN (estilo Rusty-PSN)","upd.stepGame":"Jogo","upd.stepFile":"Arquivo","upd.stepInstall":"Instalar","upd.selGame":"Jogo selecionado","psn.downloadAll":"Baixar updates de todos os jogos de PS3 (Sony)","psn.downloadAllNote":"Para cada jogo de PS3 com Title ID conhecido: baixa todos os title updates dos servidores da Sony (SHA-1 conferido) pra roms/ps3_update/update/ no SMB. Nada é instalado na caixa.","psn.allDone":"{games} jogo(s) processado(s) · {files} arquivo(s) baixado(s) · {fail} com falha","psn.note":"Baixa PKGs de update gratuitos direto dos servidores oficiais da Sony pelo Title ID (como Rusty-PSN/PySN), salva uma cópia em roms/ps3_update/update/ no SMB e instala via RPCS3. DLC não vem por aqui (só pela PSN Store).","psn.search":"Buscar updates","psn.download":"Baixar","psn.version":"Versão","psn.size":"Tamanho","psn.fw":"FW mín.","psn.none":"Nenhum update encontrado nos servidores da Sony pra esse title ID (região errada ou jogo nunca atualizado).","psn.orderNote":"Updates de PS3 são incrementais: instale as versões em ordem crescente.","upd.drop":"Arraste o arquivo aqui ou",
   "upd.install":"Instalar no jogo selecionado","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
@@ -615,8 +631,20 @@ function setConnected(ok){
   document.querySelectorAll('[data-requires-box]').forEach(b=>{if(b.id!=='btnCloneUninstall')b.disabled=!ok;});
   if(typeof refreshCloneButtons==='function')refreshCloneButtons();
 }
+function recalcBatchLabel(){
+  const platform=$('#upPlatform').value;
+  const source=document.querySelector('input[name="upSource"]:checked').value;
+  const bb=$('#btnBatch');
+  if(!bb)return;
+  let key='upd.batchAll';
+  if(platform==='rpcs3'&&source==='psn')key='psn.downloadAll';
+  else if(source==='psn')key='upd.batchAll';
+  bb.dataset.label=key;
+  bb.textContent=t(key);
+}
 function refreshBatchBtn(){
-  const inst=['rpcs3','switch-eden','switch-ryujinx'].includes($('#upPlatform').value);
+  recalcBatchLabel();
+  const inst=['rpcs3','switch-eden'].includes($('#upPlatform').value);
   $('#btnBatch').disabled=!(connected&&inst);
 }
 async function checkConn(){
@@ -919,8 +947,7 @@ function applySourcePanels(){
   $('#srcSmb').style.display=v==='smb'?'block':'none';
   $('#srcPsn').style.display=v==='psn'?'block':'none';
   if(v==='smb')loadSmbStatus();
-  const bb=$('#btnBatch');
-  if(bb)bb.textContent=(v==='psn'&&$('#upPlatform').value==='rpcs3')?t('psn.downloadAll'):t('upd.batchAll');
+  refreshBatchBtn();
 }
 function syncPsnAvailability(){
   const isPs3=$('#upPlatform').value==='rpcs3';
@@ -973,6 +1000,10 @@ $('#upTarget').onchange=e=>{
   if(o.dataset.title&&$('#upPlatform').value==='rpcs3')$('#psnTitle').value=o.dataset.title;
   updSelGame=o.dataset.name?{name:o.dataset.name,title:o.dataset.title||''}:null;
   updPhase='idle';updMsg='';
+  const info=$('#selGameInfo');
+  if(info)info.textContent=updSelGame?(updSelGame.name+(updSelGame.title?' · '+updSelGame.title:'')):'';
+  if(updSelGame&&updSelGame.title)$('#psnTitle').value=updSelGame.title;
+  if(psnAllTimer){/* keep running */ }
   refreshUpdStatus();
 };
 let batchTimer=null;
@@ -1087,6 +1118,7 @@ function showAnalysis(r){
     <br><span class="dim">sha256 ${esc((r.sha256||'').slice(0,16))}…</span></div>`;
   $('#btnInstall').disabled=!connected;
   updPhase='idle';updMsg='';
+  const g=$('#selGameInfo');if(g&&updSelGame)g.textContent=updSelGame.name+(updSelGame.title?' · '+updSelGame.title:'');
   refreshUpdStatus();
 }
 $('#btnSmbFetch').onclick=async()=>{
@@ -1426,7 +1458,8 @@ const filterOptions=(selId,q)=>{
     o.style.display=!q||o.textContent.toLowerCase().includes(q)?'':'none';
   });
 };
-$('#smbScanFilter').addEventListener('input',e=>filterOptions('#smbScanSel',e.target.value.toLowerCase()));
+const smbScanFilterEl=$('#smbScanFilter');
+if(smbScanFilterEl)smbScanFilterEl.addEventListener('input',e=>filterOptions('#smbScanSel',e.target.value.toLowerCase()));
 
 const savedPlatform=localStorage.getItem('bcPlatform');
 if(savedPlatform)$('#upPlatform').value=savedPlatform;
