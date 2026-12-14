@@ -1655,13 +1655,15 @@ def extras_catalog():
             elif line == "SYMLINK":
                 songs_symlink = True
     latest = store.latest_extra("clonehero")
+    ch_state = _clonehero_state()
     clone_latest = None
     clone_update = False
-    if rc == 0 and "YES" in out:
+    if ch_state["installed"]:
         try:
             gh = extras_mod.fetch_github_latest(recipe["repo"], recipe["asset"])
             clone_latest = gh.get("tag")
-            clone_update = bool(clone_latest and clone_latest != (latest or {}).get("version"))
+            installed_version = ch_state["version"] or (latest or {}).get("version")
+            clone_update = bool(clone_latest and not _same_version(clone_latest, installed_version))
         except Exception:
             pass
     appimages = []
@@ -1682,7 +1684,7 @@ def extras_catalog():
                           "dest": dest, "launcher": launcher, "status": rec["status"]})
     presets = []
     for p in extras_mod.PRESET_APPIMAGES:
-        dest = extras_mod.appimage_paths(p["slug"], p["url"].rsplit("/", 1)[-1])[0]
+        _cfg, dest, _launcher = _preset_target(p["slug"], p["url"].rsplit("/", 1)[-1])
         ok = False
         rc3, out3, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=15)
         ok = rc3 == 0 and "YES" in out3
@@ -1695,12 +1697,11 @@ def extras_catalog():
                 rec = next((r for r in store.list_extras(200)
                             if r["kind"] == "appimage" and r["name"] == p["slug"]
                             and r["status"] == "installed"), None)
-                upd = bool(latest_tag and latest_tag != (rec or {}).get("version"))
+                upd = bool(latest_tag and not _same_version(latest_tag, (rec or {}).get("version")))
             except Exception:
                 pass
         presets.append({**p, "installed": ok, "dest": dest,
                         "latest_version": latest_tag, "update_available": upd})
-    ch_state = _clonehero_state()
     presets.append({
         "slug": "clonehero", "kind": "recipe", "title": "Clone Hero",
         "version": ch_state["version"] or recipe["version"],
@@ -2082,6 +2083,12 @@ def _safe_path(path: str) -> bool:
     return path.startswith((paths.get("userdata"), "/mnt/", "/media/"))
 
 
+def _same_version(a: str, b: str) -> bool:
+    def norm(v: str) -> str:
+        return (v or "").strip().lstrip("vV").lower()
+    return bool(a) and bool(b) and norm(a) == norm(b)
+
+
 _presets_migrated = False
 
 
@@ -2280,7 +2287,8 @@ def appimage_update_preset(body: PresetInstallIn):
                 if r["kind"] == "appimage" and r["name"] == slug
                 and r["status"] == "installed"), None)
     old_version = (rec or {}).get("version") or preset["version"]
-    if latest.get("tag") == old_version and asset.get("sha256") == (rec or {}).get("sha256"):
+    if _same_version(latest.get("tag") or "", old_version) and \
+            asset.get("sha256") == (rec or {}).get("sha256"):
         return {"ok": True, "updated": False, "version": old_version,
                 "message": f"Already up to date ({old_version})"}
     bak = f"{dest}.bak-{old_version}"
@@ -2328,7 +2336,7 @@ def clonehero_update():
         raise HTTPException(502, "Linux Standalone tar not found in latest GitHub release")
     rec = store.latest_extra("clonehero")
     old_version = (rec or {}).get("version") or recipe["version"]
-    if latest.get("tag") == old_version:
+    if _same_version(latest.get("tag") or "", old_version):
         return {"ok": True, "updated": False, "version": old_version,
                 "message": f"Already up to date ({old_version})"}
     cfg = presets.config("clonehero")
