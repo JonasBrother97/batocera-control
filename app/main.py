@@ -1932,24 +1932,43 @@ def extras_catalog():
         rc3, out3, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=15)
         ok = rc3 == 0 and "YES" in out3
         latest_tag = None
+        installed_version = ""
         upd = False
         if ok:
+            rec = next(
+                (
+                    r
+                    for r in store.list_extras(200)
+                    if r["kind"] == "appimage" and r["name"] == p["slug"] and r["status"] == "installed"
+                ),
+                None,
+            )
+            installed_version = (rec or {}).get("version") or ""
+            if not installed_version:
+                # Installed outside this ledger (old data dir, manual install):
+                # identify the current version by comparing the file hash.
+                actual_sha = _remote_sha256(dest)
+                if actual_sha and actual_sha == (p.get("sha256") or "").lower():
+                    installed_version = p["version"]
             try:
                 gh = extras_mod.fetch_github_latest(p["repo"], p["asset"])
                 latest_tag = gh.get("tag")
-                rec = next(
-                    (
-                        r
-                        for r in store.list_extras(200)
-                        if r["kind"] == "appimage" and r["name"] == p["slug"] and r["status"] == "installed"
-                    ),
-                    None,
-                )
-                upd = bool(latest_tag and not _same_version(latest_tag, (rec or {}).get("version")))
+                if not installed_version:
+                    asset_sha = ((gh.get("asset") or {}).get("sha256") or "").lower()
+                    if asset_sha and _remote_sha256(dest) == asset_sha:
+                        installed_version = latest_tag or p["version"]
+                upd = bool(latest_tag and not _same_version(latest_tag, installed_version))
             except Exception:
                 pass
         presets.append(
-            {**p, "installed": ok, "dest": dest, "latest_version": latest_tag, "update_available": upd}
+            {
+                **p,
+                "installed": ok,
+                "dest": dest,
+                "installed_version": installed_version or (p["version"] if ok else ""),
+                "latest_version": latest_tag,
+                "update_available": upd,
+            }
         )
     presets.append(
         {
@@ -2415,6 +2434,13 @@ def _same_version(a: str, b: str) -> bool:
     return bool(a) and bool(b) and norm(a) == norm(b)
 
 
+def _remote_sha256(path: str) -> str:
+    rc, out, _ = ssh(f"sha256sum {_shell_quote(path)} 2>/dev/null", timeout=120)
+    if rc == 0 and out.strip():
+        return out.strip().split()[0].lower()
+    return ""
+
+
 _presets_migrated = False
 
 
@@ -2647,9 +2673,21 @@ def appimage_update_preset(body: PresetInstallIn):
         ),
         None,
     )
-    old_version = (rec or {}).get("version") or preset["version"]
-    if _same_version(latest.get("tag") or "", old_version) and asset.get("sha256") == (rec or {}).get(
-        "sha256"
+    rec_sha = ((rec or {}).get("sha256") or "").lower()
+    if not rec_sha:
+        rec_sha = _remote_sha256(dest)
+    old_version = (rec or {}).get("version") or ""
+    if not old_version:
+        if rec_sha and rec_sha == (preset.get("sha256") or "").lower():
+            old_version = preset["version"]
+        elif rec_sha and rec_sha == ((asset.get("sha256") or "").lower()):
+            old_version = latest.get("tag") or preset["version"]
+        else:
+            old_version = preset["version"]
+    if (
+        _same_version(latest.get("tag") or "", old_version)
+        and rec_sha
+        and rec_sha == ((asset.get("sha256") or "").lower())
     ):
         return {
             "ok": True,

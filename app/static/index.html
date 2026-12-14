@@ -1478,6 +1478,7 @@ function renderPresets(all){
   $('#presetList').innerHTML=all.length?'<table>'+all.map(p=>{
     const desc=(p.description&&p.description[LANG.split('-')[0]])||(p.description&&p.description.en)||'';
     const size=p.size?` · ${fmtSize(p.size)}`:'';
+    const shownVersion=p.installed?(p.installed_version||p.version||''):(p.version||'');
     const gear=`<button class="btn secondary" style="margin:0 6px 0 0;padding:6px 10px" data-pcfg-toggle="${esc(p.slug)}" title="${esc(t('ex.settings'))}" ${dis} aria-label="${esc(t('ex.settings'))}">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.4.5.68.93.68H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.32z"/></svg></button>`;
     const upd=p.installed?`<button class="btn ${p.update_available?'':'secondary'}" style="margin:0 6px 0 0;padding:6px 14px"
@@ -1501,7 +1502,7 @@ function renderPresets(all){
       (det.version&&p.slug==='clonehero')?`<span class="dim">${esc(t('ex.detectedVersion'))}: ${esc(String(det.version).match(/v[\d.]+/)?.[0]||'')}</span>`:'',
       (det.songs_count!==undefined&&p.slug==='clonehero')?`<span class="dim">${esc(t('ex.songsCount'))}: ${det.songs_count}</span>`:''
     ].filter(Boolean).join('<br>'):'';
-    return `<tr><td><b>${esc(p.title)}</b> ${p.installed?'<span class="dot dot-ok"></span>':''} <span class="dim">${esc(p.version||'')}${size}</span>${p.update_available?` <span class="status-ok">${esc(t('ex.updateAvailable'))}: ${esc(p.latest_version||'')}</span>`:''}<br><span class="dim">${esc(desc)}</span>${p.installed&&!det.binary&&p.dest?`<br><span class="dim">${esc(p.dest)}</span>`:''}<br><span class="dim">${esc(t('ex.launcher'))}: ${where}</span>${detLines?'<br>'+detLines:''}</td><td style="text-align:right;white-space:nowrap">${mainBtn}</td></tr>`+presetGearRow(p);
+    return `<tr><td><b>${esc(p.title)}</b> ${p.installed?'<span class="dot dot-ok"></span>':''} <span class="dim">${esc(shownVersion)}${size}</span>${p.update_available?` <span class="status-ok">${esc(t('ex.updateAvailable'))}: ${esc(p.latest_version||'')}</span>`:''}<br><span class="dim">${esc(desc)}</span>${p.installed&&!det.binary&&p.dest?`<br><span class="dim">${esc(p.dest)}</span>`:''}<br><span class="dim">${esc(t('ex.launcher'))}: ${where}</span>${detLines?'<br>'+detLines:''}</td><td style="text-align:right;white-space:nowrap">${mainBtn}</td></tr>`+presetGearRow(p);
   }).join('')+'</table>':'<span class="dim">—</span>';
 
   document.querySelectorAll('[data-preset-install]').forEach(b=>b.onclick=()=>presetInstall(b.dataset.presetInstall));
