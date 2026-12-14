@@ -383,34 +383,12 @@
   <!-- EXTRAS -->
   <section class="tab" id="tab-extras">
     <div class="card">
-      <h2>Clone Hero</h2>
-      <div id="cloneStatus" class="dim">…</div>
-      <p class="dim" data-i18n="ex.cloneNote">Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.</p>
-      <label data-i18n="ex.urlOverride">Download URL (blank = official recipe URL)</label>
-      <input id="cloneUrl" placeholder="https://github.com/clonehero-game/releases/...">
-      <div class="row" style="align-items:center;margin-top:10px">
-        <div style="flex:0"><button class="btn" id="btnCloneInstall" data-requires-box disabled data-i18n="ex.install">Install</button></div>
-        <div style="flex:0"><button class="btn secondary" id="btnCloneUninstall" data-requires-box disabled data-i18n="ex.uninstall">Uninstall</button></div>
-        <div style="flex:0"><button class="btn secondary" id="btnCloneUpdate" data-requires-box disabled data-i18n="ex.update">Update</button></div>
-        <div style="flex:0"><button class="btn secondary" id="btnExtraVerify" data-requires-box disabled data-i18n="ex.verify">Re-verify extras</button></div>
-        <div><label style="display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:13.5px"><input type="checkbox" id="clonePurge"><span data-i18n="ex.purgeData">also delete songs/settings (.clonehero)</span></label></div>
-      </div>
-      <span class="dim" id="cloneActionStatus"></span>
-      <label data-i18n="ex.songsPath">Songs folder</label>
-      <div class="row" style="align-items:end">
-        <div style="flex:2"><input id="songsPath" placeholder="/userdata/roms/ports/CloneHero/Songs"></div>
-        <div style="flex:0"><button class="btn secondary" id="btnSongsApply" data-requires-box data-i18n="ex.songsApply">Apply songs location</button></div>
-      </div>
-      <div class="dim" id="songsCurrent"></div>
-      <div style="margin-top:6px">
-        <span class="chip" id="presetLocal" data-i18n="ex.songsLocal">On the box (local)</span>
-        <span class="chip" id="presetTalos" data-i18n="ex.songsTalos">Talos share (roms/ports)</span>
-      </div>
-      <div id="exVerifyResults" style="margin-top:8px"></div>
-    </div>
-    <div class="card">
       <h2 data-i18n="ex.presetTitle">Presets (own recipes)</h2>
-      <p class="dim" data-i18n="ex.presetNote">Curated AppImages installed by the manager under /userdata with a Ports launcher — no third-party repos, survives Batocera upgrades. Downloads run on the box with SHA-256 verification.</p>
+      <p class="dim" data-i18n="ex.presetNote">Curated installs by the manager under /userdata with a Ports launcher — no third-party repos, survives Batocera upgrades. Downloads run on the box with SHA-256 verification.</p>
+      <div class="row" style="margin-bottom:6px">
+        <div style="flex:0"><button class="btn secondary" id="btnExtraVerify" data-requires-box disabled data-i18n="ex.verify">Re-verify extras</button></div>
+      </div>
+      <div id="exVerifyResults"></div>
       <div id="presetList"><span class="dim">…</span></div>
       <span class="dim" id="presetActionStatus"></span>
     </div>
@@ -1110,81 +1088,96 @@ window.rollbackInstall=async id=>{
 
 // ---- Extras (Clone Hero recipe + batocera-store) ----
 let cloneInstalled=false, cloneUpdateAvailable=false;
-function refreshCloneButtons(){
-  $('#btnCloneUninstall').disabled=!connected||!cloneInstalled;
-  $('#btnCloneUpdate').disabled=!connected||!cloneInstalled||!cloneUpdateAvailable;
-}
+function refreshCloneButtons(){}
 async function loadExtras(){
   try{
     const c=await api('/api/extras/catalog');
-    const ch=(c.recipes||[])[0]||{};
-    cloneInstalled=!!ch.installed;
-    cloneUpdateAvailable=!!ch.update_available;
-    $('#cloneStatus').innerHTML=cloneInstalled
-      ?'<span class="status-ok">●</span> <b>'+esc(t('ex.installed'))+'</b> — '+esc(ch.version||'')+' <span class="dim">'+esc(ch.binary||'')+'</span>'
-      :'<span class="dim">'+esc(t('ex.notInstalled'))+'</span>';
-    const presets=c.presets||[];
-    $('#presetList').innerHTML=presets.length?'<table>'+presets.map(p=>`<tr><td><b>${esc(p.title)}</b> ${p.installed?'<span class="status-ok">●</span>':''} <span class="dim">${esc(p.version)} · ${fmtSize(p.size||0)}</span><br><span class="dim">${esc((p.description&&p.description[LANG])||(p.description&&p.description.en)||'')}</span>${p.installed&&p.dest?`<br><span class="dim">${esc(p.dest)}</span>`:''}</td><td style="text-align:right;white-space:nowrap">${p.installed?`${p.update_available?`<button class="btn" style="margin:0 6px 0 0;padding:6px 14px" data-preset-update="${esc(p.slug)}" ${connected?'':'disabled'}>${esc(t('ex.update'))}</button>`:''}<button class="btn secondary" style="margin:0;padding:4px 10px" data-preset-remove="${esc(p.slug)}" ${connected?'':'disabled'}>${esc(t('ex.uninstall'))}</button>`:`<button class="btn" style="margin:0;padding:6px 14px" data-preset-install="${esc(p.slug)}" ${connected?'':'disabled'}>${esc(t('ex.install'))}</button>`}</td></tr>`).join('')+'</table>':'<span class="dim">—</span>';
-    document.querySelectorAll('[data-preset-install]').forEach(b=>b.onclick=()=>presetInstall(b.dataset.presetInstall));
-    document.querySelectorAll('[data-preset-update]').forEach(b=>b.onclick=()=>presetUpdate(b.dataset.presetUpdate));
-    document.querySelectorAll('[data-preset-remove]').forEach(b=>b.onclick=()=>appimageUninstall(b.dataset.presetRemove));
-    if(cloneInstalled&&ch.update_available)$('#cloneStatus').innerHTML+=' · <span class="status-ok">'+esc(t('ex.updateAvailable'))+': '+esc(ch.latest_version||'')+'</span>';
-    $('#songsCurrent').textContent=ch.songs_location?t('ex.songsCurrent')+' '+ch.songs_location:'';
-    if(ch.songs_location&&!$('#songsPath').value)$('#songsPath').value=ch.songs_location;
-    refreshCloneButtons();
-  }catch(e){$('#cloneStatus').innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';}
+    const all=c.presets||[];
+    const clone=all.find(p=>p.slug==='clonehero')||{};
+    cloneInstalled=!!clone.installed;
+    cloneUpdateAvailable=!!clone.update_available;
+    renderPresets(all);
+  }catch(e){$('#presetList').innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';}
   loadStore();
 }
-$('#btnCloneInstall').onclick=async()=>{
-  if(!await confirmDlg(t('ex.install'),'Clone Hero'))return;
-  const btn=$('#btnCloneInstall');btn.disabled=true;$('#cloneActionStatus').textContent=t('ex.working');
-  try{
-    const url=$('#cloneUrl').value.trim()||undefined;
-    const r=await api('/api/extras/clonehero/install',{method:'POST',body:JSON.stringify(url?{url}:{})});
-    toast(r.message,'ok');loadExtras();
-  }catch(e){toast(e.message,'err');}
-  $('#cloneActionStatus').textContent='';refreshCloneButtons();
-};
-$('#btnCloneUninstall').onclick=async()=>{
-  const purge=$('#clonePurge').checked;
-  if(!await confirmDlg(t('ex.uninstall'),purge?t('ex.purgeData'):'Clone Hero'))return;
-  const btn=$('#btnCloneUninstall');btn.disabled=true;$('#cloneActionStatus').textContent=t('ex.working');
-  try{
-    const r=await api('/api/extras/clonehero/uninstall',{method:'POST',body:JSON.stringify({purge_data:purge})});
-    toast('OK — '+r.removed.length+' path(s)','ok');loadExtras();
-  }catch(e){toast(e.message,'err');}
-  $('#cloneActionStatus').textContent='';refreshCloneButtons();
-};
-$('#btnExtraVerify').onclick=async()=>{
-  const box=$('#exVerifyResults');box.innerHTML='<span class="dim">'+esc(t('ex.working'))+'</span>';
-  try{
-    const r=await api('/api/extras/verify');
-    box.innerHTML=r.checks.map(c=>`<div>${c.ok?'<span class="status-ok">✓</span>':'<span class="status-bad">✗</span>'} ${esc(c.label)}${c.detail?` <span class="dim">${esc(c.detail)}</span>`:''}</div>`).join('')||'<span class="dim">—</span>';
-  }catch(e){box.innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';}
-};
-$('#presetLocal').onclick=()=>{$('#songsPath').value='/userdata/system/.clonehero/Songs';};
-$('#presetTalos').onclick=()=>{$('#songsPath').value='/userdata/roms/ports/CloneHero/Songs';};
-$('#btnSongsApply').onclick=async()=>{
+function renderPresets(all){
+  const dis=connected?'':'disabled';
+  const gearRow = clone => clone?`<tr class="gear-row" id="cloneGearPanel" style="display:none"><td colspan="2">
+      <label>${esc(t('ex.songsPath'))}</label>
+      <div class="row" style="align-items:end">
+        <div style="flex:2"><input id="songsPath" value="${esc(clone.songs_location||'')}" placeholder="/userdata/roms/ports/CloneHero/Songs"></div>
+        <div style="flex:0"><button class="btn secondary" id="btnSongsApply" data-requires-box ${dis}>${esc(t('ex.songsApply'))}</button></div>
+      </div>
+      <div class="dim">${clone.songs_location?esc(t('ex.songsCurrent'))+' '+esc(clone.songs_location):''}</div>
+      <div style="margin-top:6px"><span class="chip" id="presetLocal">${esc(t('ex.songsLocal'))}</span> <span class="chip" id="presetTalos">${esc(t('ex.songsTalos'))}</span></div>
+      <label style="margin-top:10px">${esc(t('ex.urlOverride'))}</label>
+      <input id="cloneUrl" placeholder="https://github.com/clonehero-game/releases/...">
+      <label style="display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:13.5px;margin-top:10px"><input type="checkbox" id="clonePurge"><span>${esc(t('ex.purgeData'))}</span></label>
+    </td></tr>`:'';
+  $('#presetList').innerHTML=all.length?'<table>'+all.map(p=>{
+    const isClone=p.slug==='clonehero';
+    const desc=(p.description&&p.description[LANG])||(p.description&&p.description.en)||'';
+    const size=p.size?` · ${fmtSize(p.size)}`:'';
+    const gear=isClone?`<button class="btn secondary" style="margin:0 6px 0 0;padding:6px 10px" data-clone-gear="1" title="${esc(t('ex.songsPath'))}" ${dis}>⚙</button>`:'';
+    const upd=p.update_available?`<button class="btn" style="margin:0 6px 0 0;padding:6px 14px" data-preset-update="${esc(p.slug)}" ${dis}>${esc(t('ex.update'))}</button>`:'';
+    let mainBtn;
+    if(isClone){
+      mainBtn=p.installed
+        ? gear+upd+`<button class="btn secondary" style="margin:0;padding:4px 10px" data-clone-remove="1" ${dis}>${esc(t('ex.uninstall'))}</button>`
+        : gear+`<button class="btn" style="margin:0;padding:6px 14px" data-clone-install="1" ${dis}>${esc(t('ex.install'))}</button>`;
+    }else{
+      mainBtn=p.installed
+        ? upd+`<button class="btn secondary" style="margin:0;padding:4px 10px" data-preset-remove="${esc(p.slug)}" ${dis}>${esc(t('ex.uninstall'))}</button>`
+        : `<button class="btn" style="margin:0;padding:6px 14px" data-preset-install="${esc(p.slug)}" ${dis}>${esc(t('ex.install'))}</button>`;
+    }
+    return `<tr><td><b>${esc(p.title)}</b> ${p.installed?'<span class="status-ok">●</span>':''} <span class="dim">${esc(p.version||'')}${size}</span>${p.update_available?` <span class="status-ok">${esc(t('ex.updateAvailable'))}: ${esc(p.latest_version||'')}</span>`:''}<br><span class="dim">${esc(desc)}</span>${p.installed&&p.dest?`<br><span class="dim">${esc(p.dest)}</span>`:''}</td><td style="text-align:right;white-space:nowrap">${mainBtn}</td></tr>`+(isClone?gearRow(p):'');
+  }).join('')+'</table>':'<span class="dim">—</span>';
+  document.querySelectorAll('[data-preset-install]').forEach(b=>b.onclick=()=>presetInstall(b.dataset.presetInstall));
+  document.querySelectorAll('[data-preset-update]').forEach(b=>b.onclick=()=>presetUpdate(b.dataset.presetUpdate));
+  document.querySelectorAll('[data-preset-remove]').forEach(b=>b.onclick=()=>appimageUninstall(b.dataset.presetRemove));
+  document.querySelectorAll('[data-clone-gear]').forEach(b=>b.onclick=()=>{
+    const panel=$('#cloneGearPanel');
+    if(panel)panel.style.display=panel.style.display==='none'?'':'none';
+  });
+  document.querySelectorAll('[data-clone-install]').forEach(b=>b.onclick=cloneInstall);
+  document.querySelectorAll('[data-clone-remove]').forEach(b=>b.onclick=cloneUninstall);
+  const pl=$('#presetLocal'),pt=$('#presetTalos'),ba=$('#btnSongsApply');
+  if(pl)pl.onclick=()=>{$('#songsPath').value='/userdata/system/.clonehero/Songs';};
+  if(pt)pt.onclick=()=>{$('#songsPath').value='/userdata/roms/ports/CloneHero/Songs';};
+  if(ba)ba.onclick=applySongsLocation;
+}
+async function applySongsLocation(){
   const path=$('#songsPath').value.trim();
   if(!path)return toast(t('ex.songsPath'),'err');
   if(!await confirmDlg(t('ex.songsApply'),path))return;
-  const btn=$('#btnSongsApply');btn.disabled=true;$('#cloneActionStatus').textContent=t('ex.working');
+  const btn=$('#btnSongsApply');btn.disabled=true;$('#presetActionStatus').textContent=t('ex.working');
   try{
     const r=await api('/api/extras/clonehero/songs-location',{method:'POST',body:JSON.stringify({path})});
     toast('Songs -> '+r.path+(r.copied_existing?' ('+t('ex.songsMoved')+')':''),'ok');
     loadExtras();
   }catch(e){toast(e.message,'err');}
-  $('#cloneActionStatus').textContent='';btn.disabled=!connected;
-};
-$('#btnCloneUpdate').onclick=async()=>{
-  if(!await confirmDlg(t('ex.update'),'Clone Hero'))return;
-  const btn=$('#btnCloneUpdate');btn.disabled=true;$('#cloneActionStatus').textContent=t('ex.working');
+  $('#presetActionStatus').textContent='';if(btn)btn.disabled=!connected;
+}
+async function cloneInstall(){
+  if(!await confirmDlg(t('ex.install'),'Clone Hero'))return;
+  $('#presetActionStatus').textContent=t('ex.working');
   try{
-    const r=await api('/api/extras/clonehero/update',{method:'POST',body:'{}'});
+    const url=($('#cloneUrl')?.value||'').trim()||undefined;
+    const r=await api('/api/extras/clonehero/install',{method:'POST',body:JSON.stringify(url?{url}:{})});
     toast(r.message,'ok');loadExtras();
   }catch(e){toast(e.message,'err');}
-  $('#cloneActionStatus').textContent='';refreshCloneButtons();
-};
+  $('#presetActionStatus').textContent='';
+}
+async function cloneUninstall(){
+  const purge=$('#clonePurge')?.checked||false;
+  if(!await confirmDlg(t('ex.uninstall'),purge?t('ex.purgeData'):'Clone Hero'))return;
+  $('#presetActionStatus').textContent=t('ex.working');
+  try{
+    const r=await api('/api/extras/clonehero/uninstall',{method:'POST',body:JSON.stringify({purge_data:purge})});
+    toast('OK — '+r.removed.length+' path(s)','ok');loadExtras();
+  }catch(e){toast(e.message,'err');}
+  $('#presetActionStatus').textContent='';
+}
 async function presetUpdate(slug){
   if(!await confirmDlg(t('ex.update'),slug))return;
   $('#presetActionStatus').textContent=t('ex.working');
@@ -1210,6 +1203,13 @@ async function appimageUninstall(name){
     toast('OK — '+r.removed.length+' path(s)','ok');loadExtras();
   }catch(e){toast(e.message,'err');}
 }
+$('#btnExtraVerify').onclick=async()=>{
+  const box=$('#exVerifyResults');box.innerHTML='<span class="dim">'+esc(t('ex.working'))+'</span>';
+  try{
+    const r=await api('/api/extras/verify');
+    box.innerHTML=r.checks.map(c=>`<div>${c.ok?'<span class="status-ok">✓</span>':'<span class="status-bad">✗</span>'} ${esc(c.label)}${c.detail?` <span class="dim">${esc(c.detail)}</span>`:''}</div>`).join('')||'<span class="dim">—</span>';
+  }catch(e){box.innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';}
+};
 async function loadStore(q=''){
   const dis=connected?'':'disabled';
   try{

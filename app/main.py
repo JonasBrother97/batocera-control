@@ -1341,6 +1341,18 @@ def extras_catalog():
                 pass
         presets.append({**p, "installed": ok, "dest": dest,
                         "latest_version": latest_tag, "update_available": upd})
+    presets.append({
+        "slug": "clonehero", "kind": "recipe", "title": "Clone Hero",
+        "version": recipe["version"],
+        "installed": rc == 0 and "YES" in out,
+        "dest": recipe["binary"], "songs_location": songs_location,
+        "latest_version": clone_latest, "update_available": clone_update,
+        "size": 0,
+        "description": {
+            "en": "Guitar Hero/Rock Band clone (official Linux build as a Port). Songs folder configurable via ⚙.",
+            "pt": "Clone de Guitar Hero/Rock Band (build Linux oficial como Port). Pasta de músicas configurável pela ⚙.",
+        },
+    })
     return {
         "reachable": rc == 0,
         "recipes": [{
