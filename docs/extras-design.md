@@ -115,7 +115,20 @@ só instala de fonte oficial, com SHA-256 conferido.
    caso concreto pra justificar o molde.
 4. Generator custom (trilho 4) só com caso concreto + teste pós-update.
 
-## 6. Decisões pendentes
+## 6. Decisão registrada (13/12/2026): SEM BUA — implementação própria
+
+O BUA foi **explicitamente recusado**: apps dele se perdem após updates
+maiores do Batocera (o mecanismo deles se apoia em ganchos frágeis entre
+versões). Em vez disso:
+
+- **Trilho 1 fica só com repositórios oficiais** configurados na caixa —
+  o manager nunca adiciona repo de terceiros ao `pacman.conf`.
+- **Receitas próprias do manager** (trilhos 2/3) são o caminho persistente:
+  Clone Hero (receita da wiki) e o instalador genérico de **AppImage**
+  (`/userdata/system/<slug>/appimages/` + launcher em Ports), com ledger,
+  verify pós-upgrade e uninstall cirúrgico — tudo só em `/userdata`.
+
+## 7. Decisões pendentes
 
 - Fonte do Clone Hero na v1: URL oficial configurada na receita vs.
   upload manual do `.tar` (link do clonehero.net pode mudar/gated).

@@ -28,6 +28,22 @@ def valid_package_name(name: str) -> bool:
     return bool(_PKG_RE.fullmatch(name or ""))
 
 
+def slugify_app_name(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9._-]+", "-", (name or "").lower()).strip("-._")
+    return slug[:40].strip("-._")
+
+
+def valid_appimage_filename(filename: str) -> bool:
+    base = (filename or "").rsplit("/", 1)[-1]
+    return bool(re.fullmatch(r"[A-Za-z0-9._+\-]+\.AppImage", base, re.IGNORECASE))
+
+
+def appimage_paths(slug: str, filename: str) -> tuple[str, str]:
+    base = filename.rsplit("/", 1)[-1]
+    return (f"/userdata/system/{slug}/appimages/{base}",
+            f"/userdata/roms/ports/{slug}.sh")
+
+
 _SONGS_LINK = "/userdata/system/.clonehero/Songs"
 _SONGS_ALLOWED_PREFIXES = ("/userdata/", "/mnt/", "/media/")
 
@@ -56,6 +72,55 @@ def parse_pacman_q(text: str) -> list[dict]:
         if len(parts) >= 2 and valid_package_name(parts[0]):
             out.append({"name": parts[0], "version": parts[1]})
     return out
+
+
+def parse_store_xml(text: str) -> list[dict]:
+    """Real `batocera-store list` output is XML (verified on the box)."""
+    import xml.etree.ElementTree as ET
+
+    try:
+        root = ET.fromstring(text or "")
+    except Exception:
+        return []
+
+    def child_text(el, tag: str) -> str:
+        child = el.find(tag)
+        return (child.text or "").strip() if child is not None and child.text else ""
+
+    def child_int(el, tag: str) -> int:
+        try:
+            return int(child_text(el, tag) or 0)
+        except ValueError:
+            return 0
+
+    packages = []
+    for pkg in root.iter("package"):
+        name = child_text(pkg, "name")
+        if not name:
+            continue
+        packages.append({
+            "name": name,
+            "version": child_text(pkg, "available_version"),
+            "installed_version": child_text(pkg, "installed_version"),
+            "description": child_text(pkg, "description"),
+            "download_size": child_int(pkg, "download_size"),
+            "installed_size": child_int(pkg, "installed_size"),
+            "status": child_text(pkg, "status") or "none",
+            "group": child_text(pkg, "group"),
+            "repository": child_text(pkg, "repository"),
+        })
+    return packages
+
+
+def parse_repositories_xml(text: str) -> list[dict]:
+    import xml.etree.ElementTree as ET
+
+    try:
+        root = ET.fromstring(text or "")
+    except Exception:
+        return []
+    return [{"name": el.get("name") or "", "server": el.get("server") or ""}
+            for el in root.iter("repository")]
 
 
 def parse_store_list(text: str) -> list[str]:

@@ -1169,6 +1169,22 @@ def extras_catalog():
             elif line == "SYMLINK":
                 songs_symlink = True
     latest = store.latest_extra("clonehero")
+    appimages = []
+    seen = set()
+    for rec in store.list_extras(200):
+        if rec["kind"] != "appimage" or rec["name"] in seen:
+            continue
+        seen.add(rec["name"])
+        paths = rec.get("paths") or []
+        dest = paths[0] if paths else None
+        launcher = paths[1] if len(paths) > 1 else None
+        ok = False
+        if dest:
+            rc2, out2, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=15)
+            ok = rc2 == 0 and "YES" in out2
+        appimages.append({"name": rec["name"],
+                          "installed": bool(ok and rec["status"] == "installed"),
+                          "dest": dest, "launcher": launcher, "status": rec["status"]})
     return {
         "reachable": rc == 0,
         "recipes": [{
@@ -1181,6 +1197,7 @@ def extras_catalog():
             "ledger_version": (latest or {}).get("version"),
             "ledger_status": (latest or {}).get("status"),
         }],
+        "appimages": appimages,
     }
 
 
@@ -1322,16 +1339,31 @@ echo SONGS_DONE
 
 
 @app.get("/api/extras/store/packages")
-def store_packages():
-    rc, out, err = ssh("pacman -Q 2>/dev/null", timeout=120)
+def store_packages(q: str = ""):
+    rc, out, err = ssh("batocera-store list 2>/dev/null", timeout=180)
     if rc != 0:
-        raise HTTPException(502, f"pacman -Q failed: {(err or out).strip()[-300:]}")
-    installed = extras_mod.parse_pacman_q(out)
-    rc2, out2, _ = ssh("batocera-store list 2>/dev/null", timeout=180)
-    available = extras_mod.parse_store_list(out2) if rc2 == 0 else []
+        raise HTTPException(502, f"batocera-store list failed: {(err or out).strip()[-300:]}")
+    packages = extras_mod.parse_store_xml(out)
+    if not packages:  # fallback for older/alternate output formats
+        names = extras_mod.parse_store_list(out)
+        packages = [{"name": n, "version": "", "description": "", "download_size": 0,
+                     "status": "none", "group": ""} for n in names]
+    installed = [{"name": p["name"],
+                  "version": p.get("installed_version") or p.get("version") or ""}
+                 for p in packages if (p.get("status") or "none") not in ("none", "")]
+    needle = q.strip().lower()
+    if needle:
+        packages = [p for p in packages
+                    if needle in p["name"].lower() or needle in p["description"].lower()]
+        installed = [p for p in installed if needle in p["name"].lower()]
+    available = [p for p in packages
+                 if (p.get("status") or "none") in ("none", "")]
     rc3, out3, _ = ssh("batocera-store list-repositories 2>/dev/null", timeout=60)
-    repos = [ln.strip() for ln in out3.splitlines() if ln.strip()] if rc3 == 0 else []
-    return {"installed": installed, "available": available, "repositories": repos}
+    repos = extras_mod.parse_repositories_xml(out3) if rc3 == 0 else []
+    return {"installed": installed,
+            "available": available[:500],
+            "total_available": len(available),
+            "repositories": [r["name"] for r in repos if r["name"]]}
 
 
 class StoreActionIn(BaseModel):
@@ -1365,6 +1397,109 @@ def store_action(body: StoreActionIn):
             "output_tail": combined[-800:]}
 
 
+class AppImageInstallIn(BaseModel):
+    name: str
+    url: str | None = None
+    upload_id: str | None = None
+
+
+def _appimage_launcher_script(dest: str) -> str:
+    return ("#!/bin/bash\n"
+            'DIR="$(dirname "$(readlink -f "$0")")"\n'
+            "unclutter-remote -s\n"
+            f"{_shell_quote(dest)} \"$@\"\n"
+            "unclutter-remote -h\n")
+
+
+@app.post("/api/extras/appimage/install")
+def appimage_install(body: AppImageInstallIn):
+    slug = extras_mod.slugify_app_name(body.name)
+    if not slug:
+        raise HTTPException(400, "invalid app name")
+    dest_dir = f"/userdata/system/{slug}/appimages"
+    sha = ""
+    if body.url:
+        url = body.url.strip()
+        if not url.startswith("https://"):
+            raise HTTPException(400, "AppImage URL must be https")
+        filename = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
+        if not extras_mod.valid_appimage_filename(filename):
+            raise HTTPException(400, "URL must point to a .AppImage file")
+        dest, launcher = extras_mod.appimage_paths(slug, filename)
+        script = f"""
+mkdir -p {dest_dir}
+curl -fsSL -o {_shell_quote(dest)} {_shell_quote(url)} || wget -q -O {_shell_quote(dest)} {_shell_quote(url)}
+chmod +x {_shell_quote(dest)}
+cat > {_shell_quote(launcher)} <<'EOS'
+{_appimage_launcher_script(dest)}EOS
+chmod +x {_shell_quote(launcher)}
+test -x {_shell_quote(dest)} && echo BINARY_OK
+echo INSTALL_DONE
+"""
+        rc, out, err = ssh(script, timeout=1800)
+        combined = (out + err).strip()
+        source = url
+    elif body.upload_id:
+        src = _staging_file(body.upload_id)
+        filename = src.name
+        if not extras_mod.valid_appimage_filename(filename):
+            raise HTTPException(400, "file must be a .AppImage")
+        dest, launcher = extras_mod.appimage_paths(slug, filename)
+        sha = _sha256_file(src)
+        ssh_or_404(f"mkdir -p {dest_dir}", timeout=30)
+        try:
+            ssh_exec.scp_upload(conn, src, dest, timeout=1800)
+        except Exception as e:
+            raise HTTPException(502, f"upload to box failed: {e}")
+        script = (f"chmod +x {_shell_quote(dest)}\n"
+                  f"cat > {_shell_quote(launcher)} <<'EOS'\n"
+                  f"{_appimage_launcher_script(dest)}EOS\n"
+                  f"chmod +x {_shell_quote(launcher)}\n"
+                  f"test -x {_shell_quote(dest)} && echo BINARY_OK\n"
+                  f"echo INSTALL_DONE\n")
+        rc, out, err = ssh(script, timeout=120)
+        combined = (out + err).strip()
+        source = f"upload:{filename}"
+        src.unlink(missing_ok=True)
+    else:
+        raise HTTPException(400, "provide either url or upload_id")
+    if rc != 0 or "BINARY_OK" not in combined:
+        store.add_extra(kind="appimage", name=slug, version="", sha256=sha,
+                        detail=combined[-1000:], paths=[dest, launcher], status="failed")
+        raise HTTPException(502, f"AppImage install failed: {combined[-400:]}")
+    extra_id = store.add_extra(kind="appimage", name=slug, version="", sha256=sha,
+                               detail=f"source={source}", paths=[dest, launcher],
+                               status="installed")
+    store.add_event("extras", f"appimage {slug} installed (#{extra_id})")
+    return {"ok": True, "id": extra_id, "slug": slug, "dest": dest, "launcher": launcher,
+            "message": "Installed as a Port — refresh gamelists in EmulationStation "
+                       "(Start > Game Settings > Refresh gamelists)."}
+
+
+class AppImageUninstallIn(BaseModel):
+    name: str
+
+
+@app.post("/api/extras/appimage/uninstall")
+def appimage_uninstall(body: AppImageUninstallIn):
+    slug = extras_mod.slugify_app_name(body.name)
+    latest = next((r for r in store.list_extras(200)
+                   if r["kind"] == "appimage" and r["name"] == slug), None)
+    if not latest:
+        raise HTTPException(404, "not installed by this manager")
+    paths = [p for p in (latest.get("paths") or [])
+             if isinstance(p, str) and p.startswith("/userdata/")]
+    if not paths:
+        raise HTTPException(400, "no recorded paths to remove")
+    quoted = " ".join(_shell_quote(p) for p in paths)
+    rc, out, err = ssh(f"rm -rf {quoted} && echo REMOVED", timeout=120)
+    if rc != 0 or "REMOVED" not in out:
+        raise HTTPException(502, f"uninstall failed: {(err or out).strip()[-300:]}")
+    store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
+    store.add_event("extras", f"appimage {slug} uninstalled")
+    return {"ok": True, "removed": paths}
+
+
 @app.get("/api/extras/verify")
 def extras_verify():
     """Post-upgrade health check: files in userdata survive the base swap,
@@ -1391,6 +1526,12 @@ def extras_verify():
     run("Songs folder (Talos via roms/ports)",
         f"test -d /userdata/roms/ports/CloneHero/Songs && echo OK")
     run("Pacman database", "pacman -Q >/dev/null 2>&1 && echo OK")
+    for rec in store.list_extras(200):
+        if rec["kind"] != "appimage" or rec["status"] != "installed":
+            continue
+        paths = rec.get("paths") or []
+        if paths:
+            run(f"AppImage {rec['name']}", f"test -x {_shell_quote(paths[0])} && echo OK")
     latest = store.latest_extra("clonehero")
     return {"reachable": True, "checks": checks,
             "ledger_status": (latest or {}).get("status")}

@@ -188,6 +188,37 @@ class TestExtras(unittest.TestCase):
         got = extras.parse_store_list("Available packages:\nclonehero\nzaparoo-core\nclonehero\n")
         self.assertEqual(got, ["clonehero", "zaparoo-core"])
 
+    def test_parse_store_xml_real_format(self):
+        import extras
+        xml = """<?xml version="1.0" encoding="UTF-8" ?>
+<packages>
+  <package><name>bezel-helmet-cropped</name><repository>batocera</repository>
+  <available_version>1.0.0-1</available_version><description>Helmet bezel</description>
+  <download_size>1234</download_size><installed_size>5678</installed_size>
+  <status>none</status><group>sys-bezels</group></package>
+  <package><name>zaparoo-core</name><available_version>2.0-1</available_version>
+  <installed_version>2.0-1</installed_version><description>NFC</description>
+  <download_size>9999</download_size><status>installed</status><group>SYS</group></package>
+</packages>"""
+        got = extras.parse_store_xml(xml)
+        self.assertEqual(len(got), 2)
+        self.assertEqual(got[0]["name"], "bezel-helmet-cropped")
+        self.assertEqual(got[0]["download_size"], 1234)
+        self.assertEqual(got[1]["status"], "installed")
+        repos = extras.parse_repositories_xml(
+            '<repositories><repository name="batocera" server="https://store.batocera.org/" /></repositories>')
+        self.assertEqual(repos, [{"name": "batocera", "server": "https://store.batocera.org/"}])
+
+    def test_slug_and_appimage_filename(self):
+        import extras
+        self.assertEqual(extras.slugify_app_name("My Cool Emu!"), "my-cool-emu")
+        self.assertEqual(extras.slugify_app_name("!!!"), "")
+        self.assertTrue(extras.valid_appimage_filename("Chiaki-v1.5.AppImage"))
+        self.assertFalse(extras.valid_appimage_filename("setup.exe"))
+        dest, launcher = extras.appimage_paths("chiaki", "/x/Chiaki.AppImage")
+        self.assertEqual(dest, "/userdata/system/chiaki/appimages/Chiaki.AppImage")
+        self.assertEqual(launcher, "/userdata/roms/ports/chiaki.sh")
+
     def test_valid_songs_path(self):
         import extras
         self.assertTrue(extras.valid_songs_path("/userdata/roms/ports/CloneHero/Songs"))
