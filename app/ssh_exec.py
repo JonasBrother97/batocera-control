@@ -50,7 +50,11 @@ def ensure_keypair() -> tuple[Path, Path]:
             capture_output=True,
             timeout=30,
         )
-        priv.chmod(0o600)
+    # Kubernetes fsGroup can widen modes when the pod restarts; OpenSSH
+    # refuses private keys readable by the group, so enforce it every time.
+    priv.chmod(0o600)
+    if pub.exists():
+        pub.chmod(0o644)
     return priv, pub
 
 
