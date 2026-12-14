@@ -21,6 +21,7 @@ import shutil
 import threading
 import time
 import uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import conf as conf_mod
@@ -716,6 +717,223 @@ def resolutions():
             "currentOutput": current_output,
         },
     }
+
+
+# --------------------------------------------------------------- gamelists + scraper
+def _reload_gamelists() -> str:
+    rc, out, err = ssh(
+        "curl -sS -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:1234/reloadgames",
+        timeout=15,
+    )
+    code = (out or "").strip()[-3:]
+    if rc != 0 or code != "200":
+        raise HTTPException(
+            502,
+            f"EmulationStation did not accept reloadgames (HTTP {code or 'no response'})",
+        )
+    _event("gamelists", "reload requested on EmulationStation")
+    return "gamelist reload requested — EmulationStation refreshes the lists now"
+
+
+@app.post("/api/system/reload-gamelists")
+def reload_gamelists():
+    return {"ok": True, "message": _reload_gamelists()}
+
+
+SCRAPER_SOURCES = ["ScreenScraper", "TheGamesDB", "HfsDB", "IGDB", "ArcadeDB"]
+SCRAPER_REGIONS = ["", "eu", "us", "jp", "wor"]
+SCRAPER_IMAGE_SOURCES = ["", "ss", "sstitle", "mixrbv1", "mixrbv2", "box-2D", "box-3D", "fanart"]
+SCRAPER_BOX_SOURCES = ["", "box-2D", "box-3D"]
+SCRAPER_LOGO_SOURCES = ["", "wheel-hd", "wheel", "marquee"]
+SCRAPER_BOOLS = {
+    "names": "ScrapeNames",
+    "descriptions": "ScrapeDescription",
+    "overwrite_media": "ScrapeOverWrite",
+    "videos": "ScrapeVideos",
+    "ratings": "ScrapeRatings",
+    "fanart": "ScrapeFanart",
+    "manual": "ScrapeManual",
+    "pad_to_key": "ScrapePadToKey",
+    "short_name": "ScrapeShortTitle",
+    "bezel": "ScrapeBezel",
+    "box_back": "ScrapeBoxBack",
+    "map": "ScrapeMap",
+}
+SCRAPER_STRINGS = {
+    "source": ("Scraper", "ScreenScraper"),
+    "region": ("ScraperRegion", ""),
+    "image_source": ("ScrapperImageSrc", "ss"),
+    "box_source": ("ScrapperThumbSrc", "box-2D"),
+    "logo_source": ("ScrapperLogoSrc", "wheel"),
+    "screen_scraper_user": ("ScreenScraperUser", ""),
+    "igdb_client_id": ("IGDBClientID", ""),
+}
+SCRAPER_SECRETS = {
+    "screen_scraper_pass": "ScreenScraperPass",
+    "igdb_secret": "IGDBSecret",
+}
+SCRAPER_INTS = {
+    "media_filter": ("ScraperMediaFilter", 1),
+    "recently_filter": ("RecentlyScrappedFilter", 3),
+}
+
+
+def _scraper_settings_path() -> str:
+    return paths.get("userdata") + "/system/configs/emulationstation/es_settings.cfg"
+
+
+def _read_scraper_xml() -> ET.Element:
+    rc, out, _ = ssh(f"base64 -w0 {_shell_quote(_scraper_settings_path())} 2>/dev/null", timeout=30)
+    if rc == 0 and out.strip():
+        try:
+            return ET.fromstring(base64.b64decode(out.strip()).decode("utf-8", "replace"))  # nosec B314 - box XML
+        except ET.ParseError as exc:
+            raise HTTPException(502, f"es_settings.cfg is not valid XML: {exc}") from exc
+    return ET.Element("config")
+
+
+def _xml_setting(root: ET.Element, key: str, value: str, kind: str) -> None:
+    for child in root.findall(kind):
+        if child.attrib.get("name") == key:
+            child.attrib["value"] = value
+            return
+    node = ET.SubElement(root, kind)
+    node.attrib["name"] = key
+    node.attrib["value"] = value
+
+
+def _xml_get(root: ET.Element, key: str, default: str = "") -> str:
+    for child in root:
+        if child.attrib.get("name") == key:
+            return child.attrib.get("value", default)
+    return default
+
+
+def _scraper_config_payload(root: ET.Element) -> dict:
+    out: dict = {}
+    for field, (key, default) in SCRAPER_STRINGS.items():
+        out[field] = _xml_get(root, key, default)
+    for field, (key, default) in SCRAPER_INTS.items():
+        try:
+            out[field] = int(_xml_get(root, key, str(default)))
+        except ValueError:
+            out[field] = default
+    for field, key in SCRAPER_BOOLS.items():
+        out[field] = _xml_get(root, key, "false").lower() == "true"
+    for field, key in SCRAPER_SECRETS.items():
+        out[f"{field}_set"] = bool(_xml_get(root, key, ""))
+    out["sources"] = SCRAPER_SOURCES
+    out["regions"] = SCRAPER_REGIONS
+    out["image_sources"] = SCRAPER_IMAGE_SOURCES
+    out["box_sources"] = SCRAPER_BOX_SOURCES
+    out["logo_sources"] = SCRAPER_LOGO_SOURCES
+    out["path"] = _scraper_settings_path()
+    return out
+
+
+class ScraperConfigIn(BaseModel):
+    source: str | None = None
+    region: str | None = None
+    image_source: str | None = None
+    box_source: str | None = None
+    logo_source: str | None = None
+    screen_scraper_user: str | None = None
+    screen_scraper_pass: str | None = None
+    igdb_client_id: str | None = None
+    igdb_secret: str | None = None
+    media_filter: int | None = None
+    recently_filter: int | None = None
+    names: bool | None = None
+    descriptions: bool | None = None
+    overwrite_media: bool | None = None
+    videos: bool | None = None
+    ratings: bool | None = None
+    fanart: bool | None = None
+    manual: bool | None = None
+    pad_to_key: bool | None = None
+    short_name: bool | None = None
+    bezel: bool | None = None
+    box_back: bool | None = None
+    map: bool | None = None
+    restart_es: bool = False
+
+
+def _write_es_settings(root: ET.Element) -> str:
+    path = _scraper_settings_path()
+    ET.indent(root, space="\t")
+    content = '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
+    tmp_local = DATA_DIR / "tmp" / "es_settings.cfg.new"
+    tmp_local.parent.mkdir(parents=True, exist_ok=True)
+    tmp_local.write_text(content)
+    remote_new = "/tmp/es_settings.cfg.new"  # nosec B108 - written on the box
+    backup = f"{path}.bak.{_backup_suffix()}"
+    ssh_exec.scp_upload(conn, tmp_local, remote_new, timeout=60)
+    rc, out, err = ssh(
+        f"cp -a {_shell_quote(path)} {_shell_quote(backup)} && "
+        f"cp {remote_new} {_shell_quote(path)} && rm -f {remote_new} && echo BACKUP:{backup}"
+    )
+    try:
+        tmp_local.unlink()
+    except OSError:
+        pass
+    if rc != 0 or "BACKUP:" not in out:
+        raise HTTPException(502, f"failed to write es_settings.cfg: {(err or out).strip()[-300:]}")
+    return backup
+
+
+@app.get("/api/scraper/config")
+def scraper_config_get():
+    root = _read_scraper_xml()
+    return _scraper_config_payload(root)
+
+
+@app.post("/api/scraper/config")
+def scraper_config_set(body: ScraperConfigIn):
+    root = _read_scraper_xml()
+    data = body.model_dump(exclude_none=True)
+    if data.get("source") is not None and data["source"] not in SCRAPER_SOURCES:
+        raise HTTPException(400, "invalid scraper source")
+    if data.get("region") is not None and data["region"] not in SCRAPER_REGIONS:
+        raise HTTPException(400, "invalid region")
+    if data.get("image_source") is not None and data["image_source"] not in SCRAPER_IMAGE_SOURCES:
+        raise HTTPException(400, "invalid image source")
+    if data.get("box_source") is not None and data["box_source"] not in SCRAPER_BOX_SOURCES:
+        raise HTTPException(400, "invalid box source")
+    if data.get("logo_source") is not None and data["logo_source"] not in SCRAPER_LOGO_SOURCES:
+        raise HTTPException(400, "invalid logo source")
+    if data.get("media_filter") is not None and data["media_filter"] not in (0, 1, 2):
+        raise HTTPException(400, "invalid media filter")
+    if data.get("recently_filter") is not None and data["recently_filter"] not in range(0, 7):
+        raise HTTPException(400, "invalid recently-scraped filter")
+
+    changed: list[str] = []
+    for field, (key, _default) in SCRAPER_STRINGS.items():
+        if field in data and data[field] is not None:
+            value = str(data[field]).strip()
+            _xml_setting(root, key, value, "string")
+            changed.append(field)
+    for field, key in SCRAPER_SECRETS.items():
+        value = (data.get(field) or "").strip()
+        if value:
+            _xml_setting(root, key, value, "string")
+            changed.append(field)
+    for field, (key, _default) in SCRAPER_INTS.items():
+        if field in data and data[field] is not None:
+            _xml_setting(root, key, str(int(data[field])), "int")
+            changed.append(field)
+    for field, key in SCRAPER_BOOLS.items():
+        if field in data and data[field] is not None:
+            _xml_setting(root, key, "true" if data[field] else "false", "bool")
+            changed.append(field)
+
+    backup = _write_es_settings(root)
+    _event("scraper-config", f"es_settings updated: {', '.join(changed) or 'no changes'} (backup {backup})")
+    message = "scraper settings saved"
+    if body.restart_es:
+        message += "; " + restart_es()
+    else:
+        message += " (restart EmulationStation to apply)"
+    return {"ok": True, "message": message, "config": _scraper_config_payload(root), "changed": changed}
 
 
 # --------------------------------------------------------------- batocera.conf
