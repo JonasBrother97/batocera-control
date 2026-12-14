@@ -54,6 +54,25 @@ pra caixa via SCP — em arquivo grande são duas transferências na LAN
 - O `batocera.conf` guarda senha/token do RetroAchievements em texto puro:
   a app nunca devolve esses valores à UI nem grava o conf bruto localmente.
 
+## Portabilidade (roda em qualquer setup)
+
+Nada assume o homelab: tudo que toca o Batocera passa por caminhos
+configuráveis, com default de uma instalação limpa.
+
+- **Settings** (botão no topo) guarda: endereço/porta/usuário e autenticação
+  (chave ou senha), SMB opcional, e os caminhos.
+- **Caminhos** (`/api/settings/paths`): `userdata`, `roms`, `configs`, `saves`,
+  `updates_root` (onde ficam `*_update`), `share_roms` (pasta dentro do share),
+  `es_features.cfg`, `es_systems.cfg`, `shaders`, `decorations`, `imports`,
+  `agent_dir`, árvores por emulador (`rpcs3`, `eden`, `ryujinx`). Os valores
+  aceitam template com outras chaves: `roms = "{userdata}/roms"`.
+- Mudar `userdata` reposiciona **tudo** que é derivado dele (roms, configs,
+  saves, conf, logs) de uma vez; "Restore defaults" volta ao padrão.
+- **Primeira execução**: sem `settings.json`, a app abre o assistente já
+  preenchido com os defaults, para informar endereço e, se preciso, os caminhos.
+- Nada é gravado no `settings.json` além do necessário (0600), e caminhos
+  customizados aparecem como "custom" na tela.
+
 ## Rodar local (desktop)
 
 ```bash

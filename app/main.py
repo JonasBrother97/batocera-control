@@ -31,6 +31,7 @@ import conf as conf_mod
 import extras as extras_mod
 import features as features_mod
 import parsers
+import paths
 import psn_updates
 import smb as smb_mod
 import ssh_exec
@@ -50,6 +51,48 @@ conn = Connection(
     user=os.environ.get("BATOCERA_USER", "root"),
     port=int(os.environ.get("BATOCERA_PORT", "22")),
 )
+
+
+
+# --------------------------------------------------------------- locations
+def CONF() -> str:
+    return paths.get("batocera_conf")
+
+
+def ROMPATH() -> str:
+    return paths.get("roms")
+
+
+def RPCS3() -> str:
+    return paths.get("rpcs3")
+
+
+def EDEN() -> str:
+    return paths.get("eden")
+
+
+def RYUJINX() -> str:
+    return paths.get("ryujinx")
+
+
+def UPDATES_ROOT() -> str:
+    return paths.get("updates_root")
+
+
+def SHARE_ROMS() -> str:
+    return paths.get("share_roms")
+
+
+def AGENT_DIR() -> str:
+    return paths.get("agent_dir")
+
+
+def IMPORTS() -> str:
+    return paths.get("imports")
+
+
+def LOGS() -> str:
+    return paths.get("logs")
 
 
 # --------------------------------------------------------------- settings
@@ -121,6 +164,50 @@ def ssh_or_404(cmd: str, timeout: int = 120) -> str:
     if rc != 0:
         raise HTTPException(502, f"SSH failed: {(err or out).strip()[-400:]}")
     return out
+
+
+class PathsIn(BaseModel):
+    paths: dict[str, str] = {}
+
+
+@app.get("/api/settings")
+def get_settings():
+    return {
+        "connection": {"host": conn.host, "port": conn.port, "user": conn.user,
+                       "auth": conn.auth},
+        "smb": _smb_public(effective_smb()),
+        "paths": {"defaults": paths.DEFAULT_PATHS,
+                  "effective": paths.effective(),
+                  "custom": paths.is_custom()},
+        "first_run": not SETTINGS_FILE.exists(),
+        "token_required": bool(TOKEN),
+    }
+
+
+@app.post("/api/settings/paths")
+def set_settings_paths(body: PathsIn):
+    clean = {k: v.strip() for k, v in (body.paths or {}).items()
+             if k in paths.DEFAULT_PATHS and isinstance(v, str)}
+    paths.save(clean)
+    _conf_cache_reset()
+    return {"ok": True, "effective": paths.effective(), "custom": paths.is_custom()}
+
+
+class ResetIn(BaseModel):
+    names: list[str] | None = None
+
+
+@app.post("/api/settings/paths/reset")
+def reset_settings_paths(body: ResetIn):
+    paths.reset(body.names)
+    _conf_cache_reset()
+    return {"ok": True, "effective": paths.effective(), "custom": paths.is_custom()}
+
+
+def _conf_cache_reset() -> None:
+    global _conf_cache, _features_cache
+    _conf_cache = None
+    _features_cache = None
 
 
 # --------------------------------------------------------------- connection
@@ -201,7 +288,7 @@ def system_info():
         "echo ===VERSION===; cat /usr/share/batocera/batocera.version 2>/dev/null; "
         "echo ===KERNEL===; uname -r; "
         "echo ===UPTIME===; cut -d' ' -f1 /proc/uptime; "
-        "echo ===DF===; df -h /userdata | tail -1; "
+        f"echo ===DF===; df -h {paths.get('userdata')} | tail -1; "
         "echo ===IP===; hostname -I 2>/dev/null; ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}'; "
         "echo ===SENSORS===; sensors 2>/dev/null | grep -E 'Package|Core|Tdie|edge|temp1' | head -6; "
         "echo ===HWMON===; grep -H . /sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp1_input 2>/dev/null | head -20; "
@@ -306,13 +393,13 @@ def _dynamic_options(preset: str) -> list[dict]:
         except Exception:
             return []
     if preset == "shaderset":
-        rc, out, _ = ssh("ls -1 /usr/share/batocera/shaders 2>/dev/null", timeout=20)
+        rc, out, _ = ssh(f"ls -1 {paths.get('shaders')} 2>/dev/null", timeout=20)
         if rc != 0:
             return []
         return [{"label": "None", "value": "none"}] + [
             {"label": n.strip(), "value": n.strip()} for n in out.splitlines() if n.strip()]
     if preset == "bezel":
-        rc, out, _ = ssh("ls -1 /userdata/decorations 2>/dev/null", timeout=20)
+        rc, out, _ = ssh(f"ls -1 {paths.get('decorations')} 2>/dev/null", timeout=20)
         names = [n.strip() for n in out.splitlines() if n.strip()] if rc == 0 else []
         return [{"label": "Default", "value": "default"}] + [
             {"label": n, "value": n} for n in names if n.lower() not in ("readme.txt",)]
@@ -486,7 +573,7 @@ def ConfFile_cached() -> conf_mod.ConfFile | None:
     if _conf_cache and now - _conf_cache[0] < 10:
         return _conf_cache[1]
     try:
-        text = ssh_or_404(f"cat {conf_mod.CONF_PATH}", timeout=30)
+        text = ssh_or_404(f"cat {CONF()}", timeout=30)
     except Exception:
         return None
     cf = conf_mod.ConfFile(text)
@@ -495,7 +582,7 @@ def ConfFile_cached() -> conf_mod.ConfFile | None:
 
 
 def fetch_conf() -> conf_mod.ConfFile:
-    text = ssh_or_404(f"cat {conf_mod.CONF_PATH}", timeout=30)
+    text = ssh_or_404(f"cat {CONF()}", timeout=30)
     return conf_mod.ConfFile(text)
 
 
@@ -505,15 +592,15 @@ def _backup_suffix() -> str:
 
 def write_conf(cf: conf_mod.ConfFile, reason: str) -> str:
     """Backup current conf on the box, then atomically replace it."""
-    backup = f"{conf_mod.CONF_PATH}.bak.{_backup_suffix()}"
+    backup = f"{CONF()}.bak.{_backup_suffix()}"
     tmp_local = DATA_DIR / "tmp" / "batocera.conf.new"
     tmp_local.parent.mkdir(parents=True, exist_ok=True)
     tmp_local.write_text(cf.to_text())
     remote_new = "/tmp/batocera.conf.new"
     ssh_exec.scp_upload(conn, tmp_local, remote_new, timeout=60)
     rc, out, err = ssh(
-        f"cp -a {conf_mod.CONF_PATH} {backup} && "
-        f"cp {remote_new} {conf_mod.CONF_PATH} && rm -f {remote_new} && echo BACKUP:{backup}")
+        f"cp -a {CONF()} {backup} && "
+        f"cp {remote_new} {CONF()} && rm -f {remote_new} && echo BACKUP:{backup}")
     if rc != 0 or "BACKUP:" not in out:
         raise HTTPException(502, f"failed to write batocera.conf: {(err or out).strip()[-300:]}")
     try:
@@ -529,7 +616,7 @@ def write_conf(cf: conf_mod.ConfFile, reason: str) -> str:
 @app.get("/api/config")
 def get_config():
     cf = fetch_conf()
-    return {"values": cf.public_view(), "path": conf_mod.CONF_PATH}
+    return {"values": cf.public_view(), "path": CONF()}
 
 
 class ConfigApplyIn(BaseModel):
@@ -539,7 +626,7 @@ class ConfigApplyIn(BaseModel):
 
 @app.post("/api/config/apply")
 def apply_config(body: ConfigApplyIn):
-    systems = set(ssh_or_404("ls /userdata/roms 2>/dev/null").split())
+    systems = set(ssh_or_404(f"ls {ROMPATH()} 2>/dev/null").split())
     cf = fetch_conf()
     before = conf_mod.ConfFile(cf.to_text())
     for key, value in body.changes.items():
@@ -557,7 +644,7 @@ def apply_config(body: ConfigApplyIn):
 
 @app.get("/api/config/backups")
 def config_backups():
-    out = ssh_or_404("ls -1t /userdata/system/batocera.conf.bak.* 2>/dev/null | head -20")
+    out = ssh_or_404(f"ls -1t {os.path.dirname(CONF())}/batocera.conf.bak.* 2>/dev/null | head -20")
     return {"backups": [ln.strip() for ln in out.splitlines() if ln.strip()]}
 
 
@@ -567,13 +654,13 @@ class RollbackIn(BaseModel):
 
 @app.post("/api/config/rollback")
 def rollback_config(body: RollbackIn):
-    if not re.fullmatch(r"/userdata/system/batocera\.conf\.bak\.[\w.\-]+", body.backup) \
+    if not re.fullmatch(re.escape(os.path.dirname(CONF())) + r"/batocera\.conf\.bak\.[\w.\-]+", body.backup) \
             or ".." in body.backup:
         raise HTTPException(400, "invalid backup")
     suffix = _backup_suffix()
     rc, out, err = ssh(
-        f"cp -a {conf_mod.CONF_PATH} {conf_mod.CONF_PATH}.bak.{suffix} && "
-        f"cp {body.backup} {conf_mod.CONF_PATH} && echo OK")
+        f"cp -a {CONF()} {CONF()}.bak.{suffix} && "
+        f"cp {body.backup} {CONF()} && echo OK")
     if rc != 0 or "OK" not in out:
         raise HTTPException(502, f"rollback falhou: {(err or out).strip()[-300:]}")
     global _conf_cache
@@ -643,7 +730,7 @@ _SYSTEM_RE = re.compile(r"^[a-z0-9\-]+$")
 @app.get("/api/systems")
 def systems():
     out = ssh_or_404(
-        "for d in /userdata/roms/*/; do s=$(basename $d); "
+        f"for d in {ROMPATH()}/*/; do s=$(basename $d); "
         "n=$(find $d -maxdepth 1 ! -name gamelist.xml ! -name _info.txt ! -name images ! -name videos 2>/dev/null | tail -n +2 | wc -l); "
         "echo \"$s $n\"; done | sort", timeout=120)
     result = []
@@ -665,7 +752,7 @@ def games_search(q: str = ""):
     if len(q) < 2:
         return {"results": []}
     pattern = "*" + q + "*"
-    cmd = (f"find /userdata/roms -maxdepth 2 -iname {_shell_quote(pattern)} "
+    cmd = (f"find {ROMPATH()} -maxdepth 2 -iname {_shell_quote(pattern)} "
            f"! -name gamelist.xml ! -name _info.txt ! -name images ! -name videos "
            f"2>/dev/null | head -100")
     rc, out, _ = ssh(cmd, timeout=120)
@@ -690,7 +777,7 @@ def _gamelist_images(system: str) -> dict[str, str]:
     import xml.etree.ElementTree as ET
 
     mapping: dict[str, str] = {}
-    rc, out, _ = ssh(f"cat /userdata/roms/{system}/gamelist.xml 2>/dev/null",
+    rc, out, _ = ssh(f"cat {ROMPATH()}/{system}/gamelist.xml 2>/dev/null",
                      timeout=60)
     if rc == 0 and out.strip():
         try:
@@ -736,7 +823,7 @@ def artwork(system: str, game: str):
         raise HTTPException(400, "invalid system")
 
     def serve(rel_path: str) -> Response:
-        full = f"/userdata/roms/{system}/{rel_path}"
+        full = f"{ROMPATH()}/{system}/{rel_path}"
         rc2, out2, _ = ssh(f"base64 -w0 {_shell_quote(full)} 2>/dev/null", timeout=60)
         if rc2 != 0 or not out2.strip():
             raise HTTPException(404, "artwork unreadable")
@@ -762,7 +849,7 @@ def artwork(system: str, game: str):
         if rel and rel.startswith("images/") and ".." not in rel.split("/"):
             return serve(rel)
 
-    rc, out, _ = ssh(f"ls -1 /userdata/roms/{system}/images 2>/dev/null", timeout=30)
+    rc, out, _ = ssh(f"ls -1 {ROMPATH()}/{system}/images 2>/dev/null", timeout=30)
     if rc != 0:
         raise HTTPException(404, "no artwork folder for this system")
     files = [ln.strip() for ln in out.splitlines() if ln.strip()]
@@ -793,7 +880,7 @@ def artwork(system: str, game: str):
 def games(system: str):
     if not _SYSTEM_RE.match(system):
         raise HTTPException(400, "invalid system")
-    out = ssh_or_404(f"ls -1 /userdata/roms/{system} 2>/dev/null | head -500", timeout=60)
+    out = ssh_or_404(f"ls -1 {ROMPATH()}/{system} 2>/dev/null | head -500", timeout=60)
     names = [ln for ln in out.splitlines() if ln and ln not in ("gamelist.xml", "_info.txt", "images", "videos")]
     return {"system": system, "games": names}
 
@@ -810,27 +897,27 @@ def _b64_cat(path: str) -> bytes | None:
 
 def _rpcs3_dev_hdd0() -> str:
     """Real dev_hdd0 path from RPCS3's vfs.yml (Batocera maps it to saves/)."""
-    rc, out, _ = ssh("grep '^/dev_hdd0/:' /userdata/system/configs/rpcs3/vfs.yml "
+    rc, out, _ = ssh(f"grep '^/dev_hdd0/:' {RPCS3()}/vfs.yml "
                      "2>/dev/null | head -1", timeout=20)
     if rc == 0:
         m = re.search(r"/dev_hdd0/:\s*(\S+)", out or "")
         if m and m.group(1).startswith("/"):
             return m.group(1).rstrip("/")
-    return "/userdata/saves/ps3/rpcs3/dev_hdd0"
+    return paths.get("rpcs3_dev_hdd0_fallback")
 
 
-ISO_TOOL_DIR = "/userdata/system/batocera-control/tools"
+
 _ISO_ID_CACHE_FILE = DATA_DIR / "ps3_iso_ids.json"
 
 
 def _ensure_box_iso_tool() -> None:
-    rc, _, _ = ssh(f"test -f {ISO_TOOL_DIR}/box_sfo.py && echo OK", timeout=15)
+    rc, _, _ = ssh(f"test -f {AGENT_DIR() + "/tools"}/box_sfo.py && echo OK", timeout=15)
     if rc == 0:
         return
-    ssh_or_404(f"mkdir -p {ISO_TOOL_DIR}", timeout=30)
+    ssh_or_404(f"mkdir -p {AGENT_DIR() + "/tools"}", timeout=30)
     for name in ("iso9660.py", "parsers.py", "box_sfo.py"):
         ssh_exec.scp_upload(conn, Path(__file__).parent / name,
-                            f"{ISO_TOOL_DIR}/{name}", timeout=60)
+                            f"{AGENT_DIR() + "/tools"}/{name}", timeout=60)
 
 
 def _iso_ids() -> dict:
@@ -848,7 +935,7 @@ def _save_iso_ids(data: dict) -> None:
 def _read_iso_title_id(folder_entry: str) -> tuple[str, str]:
     """Read PS3_GAME/PARAM.SFO inside roms/ps3/<folder_entry>/*.iso on the box."""
     q = _shell_quote(folder_entry)
-    cmd = (f"cd {ISO_TOOL_DIR} && for iso in \"/userdata/roms/ps3/{folder_entry}\"/*.iso; do "
+    cmd = (f"cd {AGENT_DIR()}/tools && for iso in \"{ROMPATH()}/ps3/{folder_entry}\"/*.iso; do "
            f"[ -e \"$iso\" ] || continue; timeout 30 python3 box_sfo.py \"$iso\"; break; done")
     rc, out, _ = ssh(cmd, timeout=120)
     if rc != 0 or not out.strip():
@@ -890,7 +977,7 @@ def ps3_installed():
         return {"titles": [], "note": "dev_hdd0/game does not exist yet (no package installed via RPCS3)"}
     titles = []
     disp: dict[str, str] = {}
-    rcg, gy, _ = ssh("cat /userdata/system/configs/rpcs3/games.yml 2>/dev/null",
+    rcg, gy, _ = ssh(f"cat {RPCS3()}/games.yml 2>/dev/null",
                      timeout=30)
     if rcg == 0:
         for line in gy.splitlines():
@@ -925,9 +1012,9 @@ def ps3_installed():
 @app.get("/api/ps3/patches")
 def ps3_patches():
     out = ssh_or_404(
-        "echo == patches/ ==; ls -la /userdata/system/configs/rpcs3/patches/ 2>/dev/null | head -40; "
-        "echo == config/*.yml ==; ls /userdata/system/configs/rpcs3/config/ 2>/dev/null | head -40; "
-        "echo == gui ==; ls /userdata/system/configs/rpcs3/gui-config* /userdata/system/configs/rpcs3/*.yml 2>/dev/null | head",
+        f"echo == patches/ ==; ls -la {RPCS3()}/patches/ 2>/dev/null | head -40; "
+        f"echo == config/*.yml ==; ls {RPCS3()}/config/ 2>/dev/null | head -40; "
+        f"echo == gui ==; ls {RPCS3()}/gui-config* {RPCS3()}/*.yml 2>/dev/null | head",
         timeout=60)
     return {"inventory": out}
 
@@ -977,7 +1064,7 @@ def smb_list(path: str = "", source: str = "smb"):
         raise HTTPException(400, "invalid path")
     if source == "box":
         base = path.strip("/")
-        cmd = (f"cd /userdata/{_shell_quote(base)} 2>/dev/null && "
+        cmd = (f"cd {paths.get('userdata')}/{_shell_quote(base)} 2>/dev/null && "
                f"for f in * .[!.]*; do [ -e \"$f\" ] || continue; "
                f"if [ -d \"$f\" ]; then echo \"d|$f|0\"; else echo \"f|$f|$(stat -c%s \"$f\" 2>/dev/null || echo 0)\"; fi; done")
         rc, out, _ = ssh(cmd, timeout=60)
@@ -1010,8 +1097,8 @@ def box_fetch(body: BoxFetchIn):
     """Use an update/DLC file that is already on the Batocera box itself."""
     remote = body.path.strip("/")
     if ".." in Path(remote).parts or not remote.lower().endswith(smb_mod.FETCH_EXTS):
-        raise HTTPException(400, "only update/DLC files under /userdata can be fetched")
-    full = f"/userdata/{remote}"
+        raise HTTPException(400, "only update/DLC files under the Batocera userdata can be fetched")
+    full = f"{paths.get('userdata')}/{remote}"
     upload_id = uuid.uuid4().hex[:16]
     dest = STAGING_DIR / upload_id / Path(remote).name
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1115,7 +1202,7 @@ def _psn_download_all_worker(job_id: str, targets: list[dict]) -> None:
                     continue
                 try:
                     smb_mod.put(effective_smb(), dest,
-                                f"roms/ps3_update/update/{basename}")
+                                f"{SHARE_ROMS()}/ps3_update/update/{basename}")
                 except Exception as e:
                     failed = True
                     detail = f"SMB save failed for {basename}: {e}"[:220]
@@ -1199,7 +1286,7 @@ def ps3_updates_download(body: PsnDownloadIn):
     analysis["source"] = {"type": "psn", "title_id": tid,
                           "version": pkg["version"], "url": pkg["url"]}
     analysis["sha1_ok"] = dl["sha1_ok"]
-    smb_path = f"roms/ps3_update/update/{basename}"
+    smb_path = f"{SHARE_ROMS()}/ps3_update/update/{basename}"
     try:
         smb_mod.put(effective_smb(), dest, smb_path)
         analysis["smb_saved"] = smb_path
@@ -1276,8 +1363,8 @@ def _staging_file(upload_id: str) -> Path:
 
 
 SWITCH_TARGETS = {
-    "switch-eden": "/userdata/system/configs/eden/nand/system/Contents/registered",
-    "switch-ryujinx": "/userdata/system/configs/Ryujinx/bis/system/Contents/registered",
+    "switch-eden": EDEN() + "/nand/system/Contents/registered",
+    "switch-ryujinx": RYUJINX() + "/bis/system/Contents/registered",
 }
 
 
@@ -1384,10 +1471,10 @@ def install_targets(platform: str):
                             "name": t.get("TITLE") or t.get("dir", ""),
                             "source": "installed"})
         known = {t["name"] for t in targets}
-        rcg, gy, _ = ssh("cat /userdata/system/configs/rpcs3/games.yml 2>/dev/null",
+        rcg, gy, _ = ssh(f"cat {RPCS3()}/games.yml 2>/dev/null",
                          timeout=30)
         serials = extras_mod.parse_games_yml(gy) if rcg == 0 else {}
-        rc, out, _ = ssh("ls -1 /userdata/roms/ps3 2>/dev/null")
+        rc, out, _ = ssh(f"ls -1 {ROMPATH()}/ps3 2>/dev/null")
         if rc == 0:
             for name in out.splitlines():
                 name = name.strip()
@@ -1405,7 +1492,7 @@ def install_targets(platform: str):
             deduped.append(t)
         return {"platform": platform, "targets": deduped}
     if platform in SWITCH_TARGETS:
-        rc, out, _ = ssh("ls -1 /userdata/roms/switch 2>/dev/null")
+        rc, out, _ = ssh(f"ls -1 {ROMPATH()}/switch 2>/dev/null")
         targets = []
         if rc == 0:
             for name in out.splitlines():
@@ -1425,17 +1512,29 @@ def install_targets(platform: str):
     raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
 
 
-_BATCH_FOLDERS = {
-    "rpcs3": ("roms/ps3_update/", (".pkg", ".rap")),
-    "switch-eden": ("roms/switch_update/", (".nsp", ".xci")),
-    "switch-ryujinx": ("roms/switch_update/", (".nsp", ".xci")),
-    "ps4": ("roms/ps4_update/", None),
-    "xbox360": ("roms/xbox360_update/", None),
-    "wiiu": ("roms/wiiu_update/", None),
-    "psvita": ("roms/psvita_update/", (".zip", ".vpk")),
-    "3ds": ("roms/3ds_update/", (".cia",)),
-    "psp": ("roms/psp_update/", None),
+_BATCH_SPECS = {
+    "rpcs3": ("ps3_update", (".pkg", ".rap")),
+    "switch-eden": ("switch_update", (".nsp", ".xci")),
+    "switch-ryujinx": ("switch_update", (".nsp", ".xci")),
+    "ps4": ("ps4_update", None),
+    "xbox360": ("xbox360_update", None),
+    "wiiu": ("wiiu_update", None),
+    "psvita": ("psvita_update", (".zip", ".vpk")),
+    "3ds": ("3ds_update", (".cia",)),
+    "psp": ("psp_update", None),
 }
+
+
+def _batch_folder(platform: str, source: str) -> tuple[str, tuple | None]:
+    """(root, extensions) for a platform, in the right namespace."""
+    name, exts = _BATCH_SPECS[platform]
+    if source == "box":
+        return f"{UPDATES_ROOT()}/{name}", exts
+    return f"{SHARE_ROMS()}/{name}", exts
+
+
+def _batch_folders_present() -> set[str]:
+    return set(_BATCH_SPECS)
 _BATCH_INSTALLABLE = {"rpcs3", "switch-eden", "switch-ryujinx"}
 _jobs: dict[str, dict] = {}
 
@@ -1485,10 +1584,11 @@ class BatchIn(BaseModel):
 def install_batch(body: BatchIn):
     if body.platform not in _BATCH_FOLDERS:
         raise HTTPException(400, "unknown platform")
-    prefix, exts = _BATCH_FOLDERS[body.platform]
+    root, exts = _batch_folder(body.platform, body.source)
+    prefix = root.rstrip("/") + "/"
     files: list[dict] = []
     if body.source == "box":
-        base = f"/userdata/{prefix.rstrip('/')}"
+        base = root
         rc, out, _ = ssh(f"find {_shell_quote(base)} -maxdepth 2 -type f 2>/dev/null | head -200",
                          timeout=120)
         if rc == 0:
@@ -1529,7 +1629,7 @@ def install_batch_status(job_id: str):
 
 
 def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
-    remote_dir = "/userdata/system/imports/rpcs3"
+    remote_dir = IMPORTS() + "/rpcs3"
     ssh_or_404(f"mkdir -p {remote_dir}")
     remote = f"{remote_dir}/{src.name}"
     try:
@@ -1548,7 +1648,7 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
     marker = f"/tmp/rpcs3-install-{install_id}.marker"
     ssh(f"touch {_shell_quote(marker)}", timeout=15)
     log_remote = f"/tmp/rpcs3-install-{install_id}.log"
-    env = ssh_exec.LABWC_ENV + " XDG_CONFIG_HOME=/userdata/system/configs"
+    env = ssh_exec.LABWC_ENV + f" XDG_CONFIG_HOME={paths.get('configs')}"
     cmd = (f"{env} timeout 600 rpcs3 --installpkg {_shell_quote(remote)} --headless "
            f"> {log_remote} 2>&1; echo RPCS3_RC=$?; tail -30 {log_remote}; rm -f {log_remote}")
     rc, out, err = ssh(cmd, timeout=700)
@@ -1637,7 +1737,7 @@ def rollback_install(install_id: int):
         if rf.get("pre_existing"):
             continue
         path = rf.get("path", "")
-        if not re.fullmatch(r"/userdata/[\w\-./ ]+", path):
+        if not path.startswith(paths.get("userdata") + "/") or ".." in path:
             continue
         ssh(f"rm -f '{path}'", timeout=60)
         deleted.append(path)
@@ -1656,9 +1756,9 @@ def ledger():
 @app.get("/api/logs/{name}")
 def logs(name: str, lines: int = 120):
     allowed = {
-        "es": "/userdata/system/logs/es_launch_stderr.log",
-        "display": "/userdata/system/logs/display.log",
-        "rpcs3": "/userdata/system/logs/rpcs3.log",
+        "es": f"{LOGS()}/es_launch_stderr.log",
+        "display": f"{LOGS()}/display.log",
+        "rpcs3": f"{LOGS()}/rpcs3.log",
     }
     if name not in allowed:
         raise HTTPException(400, "log deve ser es, display ou rpcs3")
@@ -1670,7 +1770,7 @@ def logs(name: str, lines: int = 120):
 # --------------------------------------------------------------- extras (ports recipes + pacman store)
 @app.get("/api/extras/catalog")
 def extras_catalog():
-    recipe = extras_mod.CLONEHERO_RECIPE
+    recipe = extras_mod.clonehero_recipe()
     rc, out, _ = ssh(f"test -x {recipe['binary']} && echo YES; "
                      f"test -f {recipe['launcher']} && echo LAUNCHER; "
                      f"readlink -f /userdata/system/.clonehero/Songs 2>/dev/null; "
@@ -1766,7 +1866,7 @@ class CloneInstallIn(BaseModel):
 
 @app.post("/api/extras/clonehero/install")
 def clonehero_install(body: CloneInstallIn):
-    recipe = extras_mod.CLONEHERO_RECIPE
+    recipe = extras_mod.clonehero_recipe()
     url = (body.url or "").strip() or recipe["url"]
     if not url.startswith("https://"):
         raise HTTPException(400, "download URL must be https")
@@ -1827,7 +1927,7 @@ class CloneUninstallIn(BaseModel):
 
 @app.post("/api/extras/clonehero/uninstall")
 def clonehero_uninstall(body: CloneUninstallIn):
-    recipe = extras_mod.CLONEHERO_RECIPE
+    recipe = extras_mod.clonehero_recipe()
     latest = store.latest_extra("clonehero")
     paths = [recipe["install_dir"], recipe["launcher"]]
     if latest and latest.get("paths"):
@@ -2159,7 +2259,7 @@ echo UPDATE_DONE
 
 @app.post("/api/extras/clonehero/update")
 def clonehero_update():
-    recipe = extras_mod.CLONEHERO_RECIPE
+    recipe = extras_mod.clonehero_recipe()
     rc, out, _ = ssh(f"test -x {recipe['binary']} && echo YES", timeout=30)
     if rc != 0 or "YES" not in out:
         raise HTTPException(400, "Clone Hero not installed — use Install first")
@@ -2215,7 +2315,7 @@ def extras_verify():
     """Post-upgrade health check: files in userdata survive the base swap,
     but binaries can break on new system libs and pacman packages may want
     a `batocera-store update` against the new base."""
-    recipe = extras_mod.CLONEHERO_RECIPE
+    recipe = extras_mod.clonehero_recipe()
     rc, _, _ = ssh("echo OK", timeout=15)
     if rc != 0:
         return {"reachable": False,

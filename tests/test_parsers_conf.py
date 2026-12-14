@@ -358,5 +358,39 @@ class TestFeatures(unittest.TestCase):
         self.assertEqual([f["key"] for f in snes], ["videomode", "rewind"])
 
 
+class TestPaths(unittest.TestCase):
+    def setUp(self):
+        import importlib
+        import tempfile
+        from pathlib import Path as _P
+        import os
+        import paths
+        self.tmp = tempfile.mkdtemp()
+        os.environ["BATOCERA_CONTROL_DATA"] = self.tmp
+        importlib.reload(paths)
+        self.paths = paths
+
+    def test_defaults_resolve_templates(self):
+        ef = self.paths.effective()
+        self.assertEqual(ef["roms"], "/userdata/roms")
+        self.assertEqual(ef["batocera_conf"], "/userdata/system/batocera.conf")
+        self.assertEqual(ef["rpcs3"], "/userdata/system/configs/rpcs3")
+        self.assertEqual(ef["rpcs3_dev_hdd0_fallback"], "/userdata/saves/ps3/rpcs3/dev_hdd0")
+
+    def test_override_cascades(self):
+        self.paths.save({"userdata": "/mnt/ud"})
+        ef = self.paths.effective()
+        self.assertEqual(ef["userdata"], "/mnt/ud")
+        self.assertEqual(ef["roms"], "/mnt/ud/roms")          # follows template
+        self.assertEqual(ef["rpcs3"], "/mnt/ud/system/configs/rpcs3")
+        self.assertTrue(self.paths.is_custom()["userdata"])
+
+    def test_reset(self):
+        self.paths.save({"roms": "/x/roms"})
+        self.assertEqual(self.paths.effective()["roms"], "/x/roms")
+        self.paths.reset()
+        self.assertEqual(self.paths.effective()["roms"], "/userdata/roms")
+
+
 if __name__ == "__main__":
     unittest.main()

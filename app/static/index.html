@@ -505,6 +505,30 @@
     <button class="btn secondary" id="cInstallKey" data-i18n="conn.installKey">Install key via password</button>
     <button class="btn secondary" id="cClose" data-i18n="common.close">Close</button>
   </div>
+  <h3 data-i18n="cfg.pathsTitle" style="margin-top:18px">Where things live</h3>
+  <p class="dim" data-i18n="cfg.pathsHelp">Defaults match a stock Batocera. Change these if your install keeps ROMs, configs or saves somewhere else (external drive, NAS mount, custom userdata).</p>
+  <div class="row">
+    <div><label>userdata</label><input id="pUserdata" placeholder="/userdata"></div>
+    <div><label>roms</label><input id="pRoms" placeholder="{userdata}/roms"></div>
+  </div>
+  <div class="row">
+    <div><label>configs</label><input id="pConfigs" placeholder="{userdata}/system/configs"></div>
+    <div><label>saves</label><input id="pSaves" placeholder="{userdata}/saves"></div>
+  </div>
+  <div class="row">
+    <div><label data-i18n="cfg.updatesRoot">update/DLC root</label><input id="pUpdates" placeholder="{roms}"></div>
+    <div><label data-i18n="cfg.shareRoms">SMB roms folder</label><input id="pShareRoms" placeholder="roms"></div>
+  </div>
+  <div class="row">
+    <div><label>es_features.cfg</label><input id="pEsFeatures" placeholder="/usr/share/emulationstation/es_features.cfg"></div>
+    <div><label>es_systems.cfg</label><input id="pEsSystems" placeholder="/usr/share/emulationstation/es_systems.cfg"></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <div style="flex:0"><button class="btn secondary" id="pSave" data-i18n="cfg.pathsSave">Save locations</button></div>
+    <div style="flex:0"><button class="btn secondary" id="pReset" data-i18n="cfg.pathsReset">Restore defaults</button></div>
+    <div style="flex:1"><span class="dim" id="pStatus"></span></div>
+  </div>
+
   <p class="dim" data-i18n="conn.keyHelp">Installing the key writes to the box's authorized_keys and tests passwordless login right after.</p>
 </dialog>
 
@@ -517,7 +541,7 @@
 <script>
 const I18N={
 en:{
-  "app.title":"Batocera Control","conn.test":"Test SSH","conn.button":"Connection / SSH key",
+  "app.title":"Batocera Control","conn.test":"Test SSH","conn.button":"Settings",
   "conn.summary":"{user}@{host}:{port} · auth={auth}","conn.tokenOn":" · app token active","conn.tokenOff":" · LAN only, no token",
   "conn.title":"Connection to Batocera","conn.host":"Host/IP","conn.user":"User","conn.port":"Port","conn.auth":"Authentication",
   "conn.pubkey":"Public key (install on the box if key login fails)",
@@ -537,7 +561,7 @@ en:{
   "res.confirm":"Write {body} to batocera.conf (automatic backup first)? If the TV goes black, revert under Configuration → Backups.",
   "audio.title":"Audio","audio.device":"Device","audio.volume":"Startup volume (0-100, applied at boot)","audio.apply":"Apply audio","audio.applied":"Audio applied: ","audio.invalidVol":"Enter a volume between 0 and 100","audio.liveOk":"live volume applied","audio.liveFail":"saved for next boot (live set failed)",
   "logs.title":"Logs","logs.file":"File","logs.read":"Read log",
-  "cfg.title":"Configuration","cfg.scope":"Scope","cfg.tabGlobal":"General","cfg.tabConsole":"Console","cfg.tabGame":"Game","cfg.game":"Game","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Per system","cfg.filter2":"Filter options","cfg.auto":"Auto","cfg.general":"General","cfg.noneFound":"No options for this scope","cfg.setForThisGame":"set for this game","cfg.advanced":"Advanced: arbitrary key (allowlist)","cfg.help2":"Every option below comes from this Batocera version's own menu definition (es_features.cfg). Secrets are shown redacted; each save creates a dated backup on the box.","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
+  "cfg.title":"Configuration","cfg.pathsTitle":"Where things live","cfg.pathsHelp":"Defaults match a stock Batocera. Change these if your install keeps ROMs, configs or saves somewhere else (external drive, NAS mount, custom userdata).","cfg.updatesRoot":"update/DLC root","cfg.shareRoms":"SMB roms folder","cfg.pathsSave":"Save locations","cfg.pathsReset":"Restore defaults","cfg.customPaths":"custom location(s)","cfg.defaultPaths":"using defaults","cfg.pathsSaved":"Locations saved","cfg.pathsResetWarn":"This clears your custom paths and goes back to the defaults.","cfg.firstRun":"First run: set the Batocera address and, if your setup differs, where ROMs/configs/saves live.","cfg.scope":"Scope","cfg.tabGlobal":"General","cfg.tabConsole":"Console","cfg.tabGame":"Game","cfg.game":"Game","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Per system","cfg.filter2":"Filter options","cfg.auto":"Auto","cfg.general":"General","cfg.noneFound":"No options for this scope","cfg.setForThisGame":"set for this game","cfg.advanced":"Advanced: arbitrary key (allowlist)","cfg.help2":"Every option below comes from this Batocera version's own menu definition (es_features.cfg). Secrets are shown redacted; each save creates a dated backup on the box.","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
   "cfg.perSystem":"Per-system override","cfg.addOption":"Add / change option","cfg.noOverrides":"No per-system overrides set for this system yet","cfg.system":"System","cfg.option":"Option","cfg.anyKey":"Arbitrary key (allowlist)","cfg.key":"Key","cfg.valueRemove":"Value (empty = remove)",
   "cfg.save":"Save changes","cfg.allKeys":"View all active keys (redacted)","cfg.backups":"batocera.conf backups","cfg.none":"no backups yet (created on every save)",
   "cfg.restore":"Restore","cfg.confirmRestore":"Restore {path}? The current file becomes a new backup first.","cfg.applied":"Applied. Backup: ","cfg.noEffective":"No effective changes.","cfg.nothing":"Nothing changed.",
@@ -565,7 +589,7 @@ en:{
   "err.network":"network failure on upload","ex.install":"Install","ex.uninstall":"Uninstall","ex.remove":"Remove","ex.refresh":"Refresh list","ex.updateAll":"Update all installed","ex.working":"working… (can take minutes)","ex.installed":"Installed","ex.notInstalled":"Not installed","ex.cloneNote":"Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.","ex.urlOverride":"Download URL (blank = official recipe URL)","ex.purgeData":"also delete songs/settings (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filter packages…","ex.installedPkgs":"Installed packages","ex.availablePkgs":"Available packages","ex.verify":"Verify extras","ex.showing":"showing {a} of {b} — refine the filter","ex.update":"Update","ex.updateAvailable":"Update available","ex.presetTitle":"Presets (own recipes)","ex.presetNote":"Curated AppImages installed by the manager under /userdata with a Ports launcher — no third-party repos, survives Batocera upgrades. Downloads run on the box with SHA-256 verification.","ex.songsPath":"Songs folder","ex.songsApply":"Apply songs location","ex.songsLocal":"On the box (local)","ex.songsTalos":"Talos share (roms/ports)","ex.songsCurrent":"Current:","ex.songsMoved":"existing songs moved","ex.appTitle":"Install an AppImage (own recipe)","ex.appNote":"Manager-owned install: the AppImage goes to /userdata/system/<name>/appimages/ with a Ports launcher — no third-party repos, survives Batocera upgrades. Download runs on the box, or upload the file here.","ex.appName":"App name","ex.appUrl":"AppImage URL (https)","ex.appFile":"…or upload an .AppImage file","ex.officialOnly":"Official repositories only — this manager never adds third-party repos (e.g. BUA), whose apps can be lost on Batocera major upgrades. Manager-owned recipes (Clone Hero, AppImage) are the persistent path."
 },
 pt:{
-  "app.title":"Batocera Control","conn.test":"Testar SSH","conn.button":"Conexão / chave SSH",
+  "app.title":"Batocera Control","conn.test":"Testar SSH","conn.button":"Ajustes",
   "conn.summary":"{user}@{host}:{port} · auth={auth}","conn.tokenOn":" · token da app ativo","conn.tokenOff":" · só na LAN, sem token",
   "conn.title":"Conexão com o Batocera","conn.host":"Host/IP","conn.user":"Usuário","conn.port":"Porta","conn.auth":"Autenticação",
   "conn.pubkey":"Chave pública (instale na caixa se o login com chave falhar)",
@@ -585,7 +609,7 @@ pt:{
   "res.confirm":"Gravar {body} no batocera.conf (com backup automático antes)? Se a TV ficar sem imagem, reverta em Configuração → Backups.",
   "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume ao iniciar (0-100, aplicado no boot)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ","audio.invalidVol":"Informe um volume entre 0 e 100","audio.liveOk":"volume aplicado na hora","audio.liveFail":"salvo pro próximo boot (aplicar ao vivo falhou)",
   "logs.title":"Logs","logs.file":"Arquivo","logs.read":"Ler log",
-  "cfg.title":"Configuração","cfg.scope":"Escopo","cfg.tabGlobal":"Geral","cfg.tabConsole":"Console","cfg.tabGame":"Jogo","cfg.game":"Jogo","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Por sistema","cfg.filter2":"Filtrar opções","cfg.auto":"Auto","cfg.general":"Geral","cfg.noneFound":"Nenhuma opção para este escopo","cfg.setForThisGame":"set for this game","cfg.advanced":"Avançado: chave arbitrária (allowlist)","cfg.setForThisGame":"definidas neste jogo","cfg.help2":"Todas as opções abaixo vêm da definição de menu da própria versão do Batocera (es_features.cfg). Segredos aparecem redigidos; cada gravação cria um backup datado na caixa.","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
+  "cfg.title":"Configuração","cfg.pathsTitle":"Onde ficam as coisas","cfg.pathsHelp":"Os padrões são de um Batocera limpo. Ajuste se sua instalação guarda ROMs, configs ou saves em outro lugar (disco externo, mount de NAS, userdata customizado).","cfg.updatesRoot":"Raiz de update/DLC","cfg.shareRoms":"Pasta roms no SMB","cfg.pathsSave":"Salvar locais","cfg.pathsReset":"Restaurar padrão","cfg.customPaths":"local(is) customizado(s)","cfg.defaultPaths":"usando padrões","cfg.pathsSaved":"Locais salvos","cfg.pathsResetWarn":"Isso limpa seus caminhos customizados e volta aos padrões.","cfg.firstRun":"Primeira execução: informe o endereço do Batocera e, se for diferente, onde ficam ROMs/configs/saves.","cfg.scope":"Escopo","cfg.tabGlobal":"Geral","cfg.tabConsole":"Console","cfg.tabGame":"Jogo","cfg.game":"Jogo","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Por sistema","cfg.filter2":"Filtrar opções","cfg.auto":"Auto","cfg.general":"Geral","cfg.noneFound":"Nenhuma opção para este escopo","cfg.setForThisGame":"set for this game","cfg.advanced":"Avançado: chave arbitrária (allowlist)","cfg.setForThisGame":"definidas neste jogo","cfg.help2":"Todas as opções abaixo vêm da definição de menu da própria versão do Batocera (es_features.cfg). Segredos aparecem redigidos; cada gravação cria um backup datado na caixa.","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
   "cfg.perSystem":"Override por sistema","cfg.addOption":"Adicionar / mudar opção","cfg.noOverrides":"Nenhuma configuração por sistema definida ainda","cfg.system":"Sistema","cfg.option":"Opção","cfg.anyKey":"Chave arbitrária (allowlist)","cfg.key":"Chave","cfg.valueRemove":"Valor (vazio = remover)",
   "cfg.save":"Salvar alterações","cfg.allKeys":"Ver todas as chaves ativas (redigidas)","cfg.backups":"Backups do batocera.conf","cfg.none":"nenhum backup ainda (criados a cada gravação)",
   "cfg.restore":"Restaurar","cfg.confirmRestore":"Restaurar {path}? O atual vira um novo backup antes.","cfg.applied":"Aplicado. Backup: ","cfg.noEffective":"Sem mudanças efetivas.","cfg.nothing":"Nada alterado.",
@@ -683,6 +707,44 @@ async function checkConn(){
   catch(e){setConnected(false);}
   probing=false;
 }
+let settingsCache=null;
+async function loadSettings(){
+  settingsCache=await api('/api/settings');
+  const ef=settingsCache.paths.effective||{};
+  const set=(id,v)=>{const el=$(id);if(el)el.value=v||'';};
+  set('#pUserdata',ef.userdata);set('#pRoms',ef.roms);set('#pConfigs',ef.configs);
+  set('#pSaves',ef.saves);set('#pUpdates',ef.updates_root);set('#pShareRoms',ef.share_roms);
+  set('#pEsFeatures',ef.es_features);set('#pEsSystems',ef.es_systems);
+  const custom=settingsCache.paths.custom||{};
+  const n=Object.values(custom).filter(Boolean).length;
+  $('#pStatus').textContent=n?n+' '+t('cfg.customPaths'):t('cfg.defaultPaths');
+  if(settingsCache.first_run&&$('#dlgConn')&&!$('#dlgConn').open){
+    $('#dlgConn').showModal();
+    const intro=document.createElement('p');
+    intro.className='msg info';
+    intro.textContent=t('cfg.firstRun');
+    $('#dlgConn').prepend(intro);
+  }
+  return settingsCache;
+}
+async function savePaths(){
+  const map={'pUserdata':'userdata','pRoms':'roms','pConfigs':'configs','pSaves':'saves',
+    'pUpdates':'updates_root','pShareRoms':'share_roms','pEsFeatures':'es_features','pEsSystems':'es_systems'};
+  const out={};
+  Object.entries(map).forEach(([id,key])=>{const v=($(id)?.value||'').trim();if(v)out[key]=v;});
+  try{
+    const r=await api('/api/settings/paths',{method:'POST',body:JSON.stringify({paths:out})});
+    $('#pStatus').textContent=t('cfg.pathsSaved');
+    toast(t('cfg.pathsSaved'),'ok');
+  }catch(e){toast(e.message,'err');}
+}
+async function resetPaths(){
+  if(!await confirmDlg(t('cfg.pathsReset'),t('cfg.pathsResetWarn')))return;
+  try{
+    await api('/api/settings/paths/reset',{method:'POST',body:JSON.stringify({})});
+    await loadSettings();toast(t('cfg.pathsSaved'),'ok');
+  }catch(e){toast(e.message,'err');}
+}
 async function loadConn(){
   const c=await api('/api/connection');
   $('#connSummary').textContent=t('conn.summary',{user:c.user,host:c.host,port:c.port,auth:c.auth})+(c.token_required?t('conn.tokenOn'):t('conn.tokenOff'));
@@ -691,8 +753,10 @@ async function loadConn(){
   if(c.smb){$('#smbHost').value=c.smb.host||'';$('#smbShare').value=c.smb.share||'';$('#smbUser').value=c.smb.user||'';}
   return c;
 }
-$('#btnConn').onclick=()=>{$('#dlgConn').showModal();loadConn();};
+$('#btnConn').onclick=()=>{$('#dlgConn').showModal();loadConn();loadSettings();};
 $('#cClose').onclick=()=>$('#dlgConn').close();
+$('#pSave').onclick=savePaths;
+$('#pReset').onclick=resetPaths;
 $('#cSave').onclick=async()=>{
   try{
     await api('/api/connection',{method:'POST',body:JSON.stringify({host:$('#cHost').value,user:$('#cUser').value,port:+$('#cPort').value,auth:$('#cAuth').value,password:$('#cPass').value||undefined})});
@@ -1569,6 +1633,7 @@ document.querySelectorAll('input[name="cfgScope"]').forEach(r=>r.onchange=async(
 });
 applyLang();
 loadConn().catch(e=>toast(e.message,'err'));
+loadSettings().catch(()=>{});
 loadSystem();
 checkConn();
 refreshUpdStatus();

@@ -7,21 +7,28 @@ from __future__ import annotations
 
 import re
 
-CLONEHERO_RECIPE = {
-    "name": "clonehero",
-    "title": "Clone Hero",
-    "version": "v1.1.0.6169-final",
-    "repo": "clonehero-game/releases",
-    "asset": "Linux.x86_64-Standalone.tar",
-    "url": ("https://github.com/clonehero-game/releases/releases/download/"
-            "v1.1.0.6169-final/Linux.x86_64-Standalone.tar"),
-    "sha1": "701467079702147b4ba8a5abba85fadd1e8c4b4f",
-    "binary": "/userdata/roms/ports/CloneHero/Standalone/clonehero",
-    "launcher": "/userdata/roms/ports/CloneHero.sh",
-    "install_dir": "/userdata/roms/ports/CloneHero",
-    "songs_dir": "/userdata/system/.clonehero/Songs",
-    "data_dir": "/userdata/system/.clonehero",
-}
+def clonehero_recipe() -> dict:
+    """Clone Hero locations, resolved from the configurable paths."""
+    import paths
+    ports = paths.get("roms") + "/ports"
+    return {
+        "name": "clonehero",
+        "title": "Clone Hero",
+        "version": "v1.1.0.6169-final",
+        "repo": "clonehero-game/releases",
+        "asset": "Linux.x86_64-Standalone.tar",
+        "url": ("https://github.com/clonehero-game/releases/releases/download/"
+                "v1.1.0.6169-final/Linux.x86_64-Standalone.tar"),
+        "sha1": "701467079702147b4ba8a5abba85fadd1e8c4b4f",
+        "install_dir": ports + "/CloneHero",
+        "binary": ports + "/CloneHero/Standalone/clonehero",
+        "launcher": ports + "/CloneHero.sh",
+        "songs_dir": paths.get("system") + "/.clonehero/Songs",
+        "data_dir": paths.get("system") + "/.clonehero",
+        "ports_dir": ports,
+    }
+
+
 
 _PKG_RE = re.compile(r"^[a-z0-9@._+\-]+$")
 
