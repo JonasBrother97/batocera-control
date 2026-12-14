@@ -451,6 +451,19 @@
   <p class="dim" data-i18n="conn.keyHelp">Installing the key writes to the box's authorized_keys and tests passwordless login right after.</p>
 </dialog>
 
+<dialog id="dlgGame">
+  <h3 id="gameDlgTitle" style="margin-top:0"></h3>
+  <div class="dim" id="gameDlgStatus"></div>
+  <div id="gameFields"></div>
+  <div class="row" style="margin-top:14px">
+    <button class="btn" id="btnGameSave" data-i18n="common.save">Save</button>
+    <button class="btn secondary" id="btnGameRemove" data-i18n="game.removeAll">Remove all per-game settings</button>
+    <button class="btn secondary" id="btnGameClose" data-i18n="common.close">Close</button>
+  </div>
+  <datalist id="gameEmulators"></datalist>
+  <datalist id="gameCores"></datalist>
+</dialog>
+
 <dialog id="dlgConfirm">
   <h3 id="cfTitle" style="margin-top:0"></h3>
   <p id="cfBody" class="dim"></p>
@@ -488,7 +501,7 @@ en:{
   "cfg.k.rewind":"Rewind","cfg.k.autosave":"Autosave/savestate","cfg.k.shaderset":"Shader set","cfg.k.bezel":"Bezel/decoration","cfg.k.hud":"HUD (perf/game/none)",
   "cfg.k.ra":"RetroAchievements","cfg.k.hdr":"HDR","cfg.k.vrr":"VRR (FreeSync)","cfg.k.updates":"Batocera update check","cfg.k.channel":"Channel (stable/butterfly)",
   "cfg.k.bluetooth":"Bluetooth","cfg.k.bgmusic":"ES background sounds","cfg.k.splash":"Splash screen","cfg.on":"1 (on)","cfg.off":"0 (off)",
-  "lib.title":"Systems / ROMs","lib.searchGames":"Search games in all systems…","lib.sysFilter":"Filter systems…","lib.gameFilter":"Filter games…","lib.results":"{n} result(s)","lib.noSystems":"No systems with games","lib.help":"is shared from the homelab (CIFS). Click a system to list it.","lib.noSelection":"no system selected","lib.empty":"(empty)",
+  "lib.title":"Systems / ROMs","lib.searchGames":"Search games in all systems…","lib.sysFilter":"Filter systems…","lib.gameFilter":"Filter games…","lib.results":"{n} result(s)","lib.noSystems":"No systems with games","game.removeAll":"Remove all per-game settings","lib.help":"is shared from the homelab (CIFS). Click a system to list it.","lib.noSelection":"no system selected","lib.empty":"(empty)",
   "lib.ps3Installed":"PS3 — installed titles (RPCS3)","lib.ps3None":"no titles in dev_hdd0/game (updates/DLC appear here after installing)",
   "lib.ps3Patches":"RPCS3 patches (inventory)","lib.ps3PatchesHelp":"and per-game configs. Toggling individual patches is still done in RPCS3's Patch Manager.",
   "lib.titleId":"Title ID","lib.titleCol":"Title",
@@ -536,7 +549,7 @@ pt:{
   "cfg.k.rewind":"Rewind","cfg.k.autosave":"Autosave/savestate","cfg.k.shaderset":"Shader set","cfg.k.bezel":"Bezel/decoration","cfg.k.hud":"HUD (perf/game/none)",
   "cfg.k.ra":"RetroAchievements","cfg.k.hdr":"HDR","cfg.k.vrr":"VRR (FreeSync)","cfg.k.updates":"Check de updates do Batocera","cfg.k.channel":"Canal (stable/butterfly)",
   "cfg.k.bluetooth":"Bluetooth","cfg.k.bgmusic":"Sons de fundo do ES","cfg.k.splash":"Splash screen","cfg.on":"1 (ligado)","cfg.off":"0 (desligado)",
-  "lib.title":"Sistemas / ROMs","lib.searchGames":"Buscar jogos em todos os sistemas…","lib.sysFilter":"Filtrar sistemas…","lib.gameFilter":"Filtrar jogos…","lib.results":"{n} resultado(s)","lib.noSystems":"Nenhum sistema com jogos","lib.help":"é compartilhado do homelab (CIFS). Clique num sistema para listar.","lib.noSelection":"nenhum sistema selecionado","lib.empty":"(vazio)",
+  "lib.title":"Sistemas / ROMs","lib.searchGames":"Buscar jogos em todos os sistemas…","lib.sysFilter":"Filtrar sistemas…","lib.gameFilter":"Filtrar jogos…","lib.results":"{n} resultado(s)","lib.noSystems":"Nenhum sistema com jogos","game.removeAll":"Remover todas as configs do jogo","lib.help":"é compartilhado do homelab (CIFS). Clique num sistema para listar.","lib.noSelection":"nenhum sistema selecionado","lib.empty":"(vazio)",
   "lib.ps3Installed":"PS3 — títulos instalados (RPCS3)","lib.ps3None":"nenhum título em dev_hdd0/game (updates/DLC aparecem aqui após instalar)",
   "lib.ps3Patches":"Patches do RPCS3 (inventário)","lib.ps3PatchesHelp":"e configs por jogo. Ligar/desligar patch específico ainda é feito no Patch Manager do RPCS3.",
   "lib.titleId":"Title ID","lib.titleCol":"Título",
@@ -798,6 +811,79 @@ async function loadBiblio(){
     document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=()=>selectSystem(ch.dataset.sys));
   }catch(e){toast(e.message,'err');}
 }
+const GAME_FIELDS=[
+  ['emulator','text'],['core','text'],['ratio','text'],['videomode','text'],
+  ['shaderset','text'],['bezel','text'],['hud','text'],
+  ['integerscale','bool'],['smooth','bool'],['rewind','bool'],['autosave','bool'],['incrementalsavestates','bool'],['netplay','bool']
+];
+const EMU_SUGGESTIONS={ps3:['rpcs3'],switch:['eden'],snes:['libretro'],nes:['libretro'],gba:['libretro'],n64:['libretro','rmg'],psx:['duckstation','libretro'],ps2:['pcsx2'],gamecube:['dolphin'],wii:['dolphin'],dreamcast:['flycast','libretro'],mame:['mame','libretro'],fbneo:['libretro'],megadrive:['libretro'],genesis:['libretro'],psp:['ppsspp'],psvita:['vita3k'],n3ds:['azahar'],'3ds':['azahar'],wiiu:['cemu'],xbox360:['xenia'],ps4:['shadps4']};
+let gameDlgCtx=null;
+async function openGameConfig(sys,name){
+  gameDlgCtx={system:sys,game:name,values:{}};
+  $('#gameDlgTitle').textContent=name;
+  $('#gameDlgStatus').textContent=t('common.loading');
+  $('#gameFields').innerHTML='';
+  $('#dlgGame').showModal();
+  try{
+    const r=await api('/api/games/config?system='+encodeURIComponent(sys)+'&game='+encodeURIComponent(name));
+    const vals=r.values||{};
+    gameDlgCtx.values=vals;
+    $('#gameDlgStatus').textContent=sys;
+    const known=new Set(GAME_FIELDS.map(f=>f[0]));
+    const fields=[...GAME_FIELDS.map(f=>f[0]),...Object.keys(vals).filter(o=>!known.has(o))];
+    $('#gameFields').innerHTML='<div class="grid">'+fields.map(opt=>{
+      const cur=vals[opt]??'';
+      const isBool=GAME_FIELDS.some(f=>f[0]===opt&&f[1]==='bool');
+      const input=isBool
+        ?`<input type="checkbox" data-gopt="${esc(opt)}" ${cur==='1'?'checked':''}>`
+        :`<input data-gopt="${esc(opt)}" value="${esc(cur)}" list="${opt==='emulator'?'gameEmulators':opt==='core'?'gameCores':''}">`;
+      return `<div><label>${esc(opt)}</label>${input}</div>`;
+    }).join('')+'</div>';
+    $('#gameEmulators').innerHTML=(EMU_SUGGESTIONS[sys]||[]).map(e=>`<option value="${e}">`).join('');
+    const cores=new Set();
+    Object.entries(vals).forEach(([k,v])=>{if(k==='core'&&v)cores.add(v);});
+    (EMU_SUGGESTIONS[sys]||[]).forEach(()=>{});
+    $('#gameCores').innerHTML=[...cores].map(v=>`<option value="${esc(v)}">`).join('');
+  }catch(e){$('#gameDlgStatus').textContent=e.message;}
+}
+$('#btnGameSave').onclick=async()=>{
+  if(!gameDlgCtx)return;
+  const {system,game,values}=gameDlgCtx;
+  const prefix=`${system}["${game}"]`;
+  const changes={};
+  document.querySelectorAll('[data-gopt]').forEach(el=>{
+    const opt=el.dataset.gopt, key=`${prefix}.${opt}`, cur=values[opt]??'';
+    if(el.type==='checkbox'){
+      const v=el.checked?'1':'0';
+      if(cur!==''&&v!==cur)changes[key]=v;
+      else if(cur===''&&el.checked)changes[key]='1';
+    }else{
+      const v=el.value.trim();
+      if(v!==cur&&!(v===''&&cur===''))changes[key]=v===''&&cur!==''?null:v;
+    }
+  });
+  if(!Object.keys(changes).length)return toast(t('cfg.nothing'),'info');
+  try{
+    const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({changes,reason:'per-game settings'})});
+    toast(t('cfg.applied')+r.backup,'ok');
+    $('#dlgGame').close();
+    loadConfig();
+  }catch(e){toast(e.message,'err');}
+};
+$('#btnGameRemove').onclick=async()=>{
+  if(!gameDlgCtx)return;
+  const {system,game,values}=gameDlgCtx;
+  const prefix=`${system}["${game}"]`;
+  const changes={};
+  Object.keys(values).forEach(o=>{changes[`${prefix}.${o}`]=null;});
+  if(!Object.keys(changes).length)return toast(t('cfg.nothing'),'info');
+  if(!await confirmDlg(t('game.removeAll'),game))return;
+  try{
+    const r=await api('/api/config/apply',{method:'POST',body:JSON.stringify({changes,reason:'remove per-game settings'})});
+    toast(t('cfg.applied')+r.backup,'ok');$('#dlgGame').close();
+  }catch(e){toast(e.message,'err');}
+};
+$('#btnGameClose').onclick=()=>$('#dlgGame').close();
 async function selectSystem(sys, highlight=''){
   document.querySelectorAll('[data-sys]').forEach(x=>x.classList.toggle('on',x.dataset.sys===sys));
   $('#gamesTitle').textContent=sys;$('#gamesList').textContent=t('common.loading');
@@ -810,6 +896,7 @@ async function selectSystem(sys, highlight=''){
     document.querySelectorAll('.gamecard').forEach(c=>c.onclick=()=>{
       document.querySelectorAll('.gamecard.sel').forEach(o=>o.classList.remove('sel'));
       c.classList.add('sel');
+      openGameConfig(sys,c.dataset.gname);
     });
     applyGameFilter();
   }catch(e){$('#gamesList').textContent=e.message;}

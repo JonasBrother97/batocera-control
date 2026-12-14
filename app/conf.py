@@ -22,7 +22,7 @@ def is_secret_key(key: str) -> bool:
     return any(m in k for m in _SECRET_MARKERS)
 
 
-_LINE_RE = re.compile(r"^(\s*)(#\s*)?([A-Za-z0-9_.\-]+)=(.*)$")
+_LINE_RE = re.compile(r"^(\s*)(#\s*)?([^=]+?)=(.*)$")
 
 
 class ConfFile:
@@ -33,7 +33,7 @@ class ConfFile:
         """Value of an active (uncommented) key, without surrounding quotes."""
         for line in self.lines:
             m = _LINE_RE.match(line)
-            if m and not m.group(2) and m.group(3) == key:
+            if m and not m.group(2) and m.group(3).strip() == key:
                 return m.group(4).strip().strip('"')
         return None
 
@@ -46,7 +46,7 @@ class ConfFile:
         """Set (or comment out, when value is None) a key in-place."""
         for i, line in enumerate(self.lines):
             m = _LINE_RE.match(line)
-            if m and m.group(3) == key:
+            if m and m.group(3).strip() == key:
                 if value is None:
                     self.lines[i] = "#" + line.lstrip("#").strip() if not line.startswith("#") else line
                 else:
@@ -68,7 +68,7 @@ class ConfFile:
             m = _LINE_RE.match(line)
             if not m or m.group(2):
                 continue
-            key = m.group(3)
+            key = m.group(3).strip()
             raw = m.group(4).strip().strip('"')
             secret = is_secret_key(key)
             out[key] = {"value": REDACTED if secret else raw, "secret": secret}
@@ -103,8 +103,10 @@ def is_editable(key: str, systems: set[str]) -> bool:
     if prefix in systems:
         # Per-system overrides: <system>.<option> (core/emulator/ratio/...)
         return bool(re.fullmatch(r"[a-z0-9_.\-]+", suffix)) and not suffix.startswith("retroachievements")
-    # Per-game keys look like <system>["<rom>"].<option> in advanced setups;
-    # the UI builds those as <system>.<option> scoped later. Reject raw.
+    # Per-game keys: <system>["<rom>"].<option>
+    m = re.fullmatch(r'([a-z0-9\-]+)\["([^"]+)"\]\.([a-z0-9_.\-]+)', key)
+    if m and m.group(1) in systems:
+        return not m.group(3).strip().startswith("retroachievements")
     return False
 
 

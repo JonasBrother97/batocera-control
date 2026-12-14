@@ -256,6 +256,21 @@ class TestExtras(unittest.TestCase):
         self.assertEqual(extras.core_game_name("Uncharted - Drake's Fortune (USA) (En,Fr,De)"),
                          "uncharted drakes fortune")
 
+    def test_per_game_keys(self):
+        systems = {"gba", "ps3", "snes"}
+        self.assertTrue(conf_mod.is_editable('gba["SpaceTwins.gba"].ratio', systems))
+        self.assertTrue(conf_mod.is_editable('ps3["God of War III (USA) (v02.00)"].core', systems))
+        self.assertFalse(conf_mod.is_editable('gba["x.gba"].retroachievements.password', systems))
+        self.assertFalse(conf_mod.is_editable('unknown["x"].ratio', systems))
+        cf = conf_mod.ConfFile('gba["SpaceTwins.gba"].ratio=3/2\n')
+        self.assertEqual(cf.get('gba["SpaceTwins.gba"].ratio'), "3/2")
+        cf.set('gba["SpaceTwins.gba"].ratio', "16/9")
+        self.assertEqual(cf.get('gba["SpaceTwins.gba"].ratio'), "16/9")
+        cf2 = conf_mod.ConfFile('ps3["God of War III (USA) (v02.00)"].core=rpcs3\n')
+        self.assertEqual(cf2.get('ps3["God of War III (USA) (v02.00)"].core'), "rpcs3")
+        cf2.set('ps3["God of War III (USA) (v02.00)"].ratio', "16/9")
+        self.assertEqual(cf2.get('ps3["God of War III (USA) (v02.00)"].ratio'), "16/9")
+
     def test_valid_songs_path(self):
         import extras
         self.assertTrue(extras.valid_songs_path("/userdata/roms/ports/CloneHero/Songs"))
