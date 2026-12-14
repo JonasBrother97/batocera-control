@@ -1,116 +1,334 @@
-name: CI
+name: Test and publish
 'on':
   push:
-    branches: [main]
-    tags: ['v*']
+    branches:
+      - main
+    tags:
+      - v*
   pull_request:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
-
 env:
-  PYTHON_VERSION: '3.13'
-
+  IMAGE: batocera-control:ci
 jobs:
-  formatting:
+  security:
+    uses: ./.github/workflows/security.yml
+    secrets: inherit
+  quality:
     name: Formatting and lint
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@90485b7ad25ff6932f80015b8a56a6546cd816a7 # v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: pip install ruff==0.14.6
+          python-version: '3.13'
+      - run: 'pip install --only-binary=:all: ruff==0.14.6'
       - run: ruff check app tests
       - run: ruff format --check app tests
-
   unit:
     name: Unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@90485b7ad25ff6932f80015b8a56a6546cd816a7 # v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: python -m unittest discover -s tests -v
-
-  docker:
-    name: Docker build
+          python-version: '3.13'
+      - run: 'pip install --only-binary=:all: coverage==7.17.3'
+      - name: Run unit tests with coverage
+        run: |
+          coverage run -m unittest discover -s tests
+          coverage xml -o coverage/python.xml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
+        with:
+          name: python-coverage
+          path: coverage/python.xml
+          retention-days: 14
+  build:
+    name: Image build
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          push: false
           load: true
-          tags: batocera-control:ci
-
-  publish:
-    name: Publish image
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+          push: false
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+          cache-from: type=gha,scope=image
+          cache-to: type=gha,scope=image,mode=max
+      - name: Export image for the next jobs
+        run: docker save "$IMAGE" --output "$RUNNER_TEMP/batocera-control-image.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
+        with:
+          name: image
+          path: ${{ runner.temp }}/batocera-control-image.tar
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  smoke:
+    name: Container smoke test
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    needs: [formatting, unit, docker]
+    timeout-minutes: 10
+    needs:
+      - build
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: docker/setup-buildx-action@v4
-      - name: Check Docker Hub credentials
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v5
+        with:
+          name: image
+          path: ${{ runner.temp }}
+      - name: Load tested image
+        run: docker load --input "$RUNNER_TEMP/batocera-control-image.tar"
+      - name: Verify the non-root image starts and answers
+        shell: bash
         env:
-          USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          EXPECTED_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+        run: |
+          docker run --detach --name batocera-control-smoke \
+            --publish 127.0.0.1:8099:8080 \
+            --env LOG_FORMAT=json \
+            "$IMAGE"
+          trap 'docker logs batocera-control-smoke; docker rm --force batocera-control-smoke' EXIT
+          for _attempt in $(seq 1 30); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:8099/api/health > "$RUNNER_TEMP/health.json"; then
+              python3 -c 'import json,sys; h=json.load(open(sys.argv[1])); assert h["ok"] is True, h; assert h["version"] == sys.argv[2], h' "$RUNNER_TEMP/health.json" "$EXPECTED_VERSION"
+              test "$(docker exec batocera-control-smoke id -u)" = "10001"
+              exit 0
+            fi
+            test "$(docker inspect --format '{{.State.Running}}' batocera-control-smoke)" = true
+            sleep 1
+          done
+          exit 1
+  syft:
+    name: Syft SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs:
+      - build
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v5
+        with:
+          name: image
+          path: ${{ runner.temp }}
+      - name: Load tested image
+        run: docker load --input "$RUNNER_TEMP/batocera-control-image.tar"
+      - name: Generate image SBOM with Syft
+        uses: anchore/sbom-action@73fc65f9f613b4bb1305b6957eddd1217aa991ff
+        with:
+          image: batocera-control:ci
+          syft-version: v1.57.2
+          format: spdx-json
+          output-file: image.spdx.json
+          upload-release-assets: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
+        with:
+          name: image-sbom
+          path: image.spdx.json
+          retention-days: 14
+          if-no-files-found: error
+  grype:
+    name: Grype
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs:
+      - syft
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v5
+        with:
+          name: image-sbom
+      - name: Scan SBOM with Grype
+        if: ${{ !cancelled() }}
+        uses: anchore/scan-action@aba84ded01d96bc7ffd9ede169adb6b27e8bc9fb
+        with:
+          sbom: image.spdx.json
+          grype-version: v0.122.1
+          severity-cutoff: high
+          only-fixed: true
+          output-format: json
+          output-file: grype.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
+        if: ${{ !cancelled() }}
+        with:
+          name: grype-report
+          path: grype.json
+          retention-days: 14
+          if-no-files-found: error
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs:
+      - build
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v5
+        with:
+          name: image
+          path: ${{ runner.temp }}
+      - name: Load tested image
+        run: docker load --input "$RUNNER_TEMP/batocera-control-image.tar"
+      - name: Scan image with Trivy
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        with:
+          image-ref: batocera-control:ci
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: json
+          output: trivy.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
+        if: ${{ !cancelled() }}
+        with:
+          name: trivy-report
+          path: trivy.json
+          retention-days: 14
+          if-no-files-found: error
+  vulnerabilities:
+    name: Vulnerability summary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs:
+      - grype
+      - trivy
+    if: ${{ !cancelled() }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v5
+        with:
+          pattern: '*-report'
+          merge-multiple: true
+      - name: Summarize findings
+        shell: bash
+        run: |
+          python3 - <<'PYREPORT'
+          import json, os
+          from pathlib import Path
+          rows = set()
+          reports = [name for name in ['grype.json', 'trivy.json'] if Path(name).is_file()]
+          if Path('grype.json').is_file():
+              data = json.loads(Path('grype.json').read_text())
+              for match in data.get('matches', []):
+                  v, p = match['vulnerability'], match['artifact']
+                  fixes = v.get('fix', {}).get('versions', [])
+                  if v.get('severity', '').upper() in ['HIGH', 'CRITICAL'] and fixes:
+                      rows.add((v['id'], p['name'], p['version'], ', '.join(fixes)))
+          if Path('trivy.json').is_file():
+              data = json.loads(Path('trivy.json').read_text())
+              for result in data.get('Results', []):
+                  for v in result.get('Vulnerabilities', []):
+                      if v.get('Severity') in ['HIGH', 'CRITICAL'] and v.get('FixedVersion'):
+                          rows.add((v['VulnerabilityID'], v['PkgName'],
+                                    v['InstalledVersion'], v['FixedVersion']))
+          summary = ('## Image vulnerabilities\n\nReports: ' + ', '.join(reports)
+                     + '\n\nFixable high/critical findings: ' + str(len(rows)) + '\n\n')
+          if len(reports) != 2:
+              summary += 'A scanner report is missing; inspect the failed scan steps.\n\n'
+          for row in sorted(rows):
+              summary += '- ' + ' · '.join(str(x).replace('\n', ' ') for x in row) + '\n'
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              out.write(summary)
+          print(summary)
+          PYREPORT
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository_owner == 'JonasBrother97'
+    needs:
+      - security
+      - quality
+      - unit
+      - build
+      - smoke
+      - syft
+      - grype
+      - trivy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: dockerhub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify release belongs to trunk
+        env:
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main || {
+            echo "Release tags must reference a commit integrated into main."
+            exit 1
+          }
+      - name: Check Docker Hub configuration
+        id: release
+        env:
+          TAG: ${{ github.ref_name }}
+          USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
           TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          if [ -z "$USERNAME" ] || [ -z "$TOKEN" ]; then
-            echo "::error::Defina os segredos DOCKERHUB_USERNAME e DOCKERHUB_TOKEN (Settings > Secrets and variables > Actions)."
-            exit 1
-          fi
-      - uses: docker/login-action@v4
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]] || { echo "Use a semantic version tag such as v0.1.0."; exit 1; }
+          test -n "$USERNAME" || { echo "Set the DOCKERHUB_USERNAME repository variable."; exit 1; }
+          test -n "$TOKEN" || { echo "Set the DOCKERHUB_TOKEN environment secret."; exit 1; }
+          printf 'version=%s\n' "${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
-          registry: docker.io
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - uses: docker/metadata-action@v6
-        id: meta
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        id: metadata
         with:
-          images: docker.io/jonasbrother97/batocera-control
+          images: ${{ vars.DOCKERHUB_USERNAME }}/batocera-control
+          labels: |
+            org.opencontainers.image.version=${{ steps.release.outputs.version }}
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-      - uses: docker/build-push-action@v7
-        id: build
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+      - name: Verify release image labels
+        env:
+          IMAGE_METADATA: ${{ steps.metadata.outputs.json }}
+        run: |
+          jq -e --arg version "${GITHUB_REF_NAME#v}" --arg revision "$GITHUB_SHA" '
+            .labels["org.opencontainers.image.version"] == $version and
+            .labels["org.opencontainers.image.revision"] == $revision
+          ' <<< "$IMAGE_METADATA"
+      - name: Publish verified image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          push: true
           platforms: linux/amd64
+          push: true
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
           build-args: |
             APP_VERSION=${{ github.ref_name }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=image
+          cache-to: type=gha,scope=image,mode=max
+          provenance: true
+          sbom: true
       - name: Summary
         run: |
-          echo "### Imagem publicada" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Image published" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          echo "${{ steps.meta.outputs.tags }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "digest: ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.metadata.outputs.tags }}" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

@@ -163,7 +163,7 @@ def fetch_github_latest(repo: str, asset_name: str | None = None, max_age: int =
         f"https://api.github.com/repos/{repo}/releases/latest",
         headers={"User-Agent": "batocera-control", "Accept": "application/vnd.github+json"},
     )
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=30) as r:  # nosec B310 - fixed https api.github.com URL
         data = json.load(r)
     parsed = parse_github_latest(data, asset_name)
     _github_cache[key] = (now, parsed)
@@ -228,7 +228,7 @@ def parse_store_xml(text: str) -> list[dict]:
     import xml.etree.ElementTree as ET
 
     try:
-        root = ET.fromstring(text or "")
+        root = ET.fromstring(text or "")  # nosec B314 - batocera-store output from the box
     except Exception:
         return []
 
@@ -267,7 +267,7 @@ def parse_repositories_xml(text: str) -> list[dict]:
     import xml.etree.ElementTree as ET
 
     try:
-        root = ET.fromstring(text or "")
+        root = ET.fromstring(text or "")  # nosec B314 - batocera-store output from the box
     except Exception:
         return []
     return [

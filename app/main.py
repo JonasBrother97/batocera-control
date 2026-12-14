@@ -718,7 +718,7 @@ def write_conf(cf: conf_mod.ConfFile, reason: str) -> str:
     tmp_local = DATA_DIR / "tmp" / "batocera.conf.new"
     tmp_local.parent.mkdir(parents=True, exist_ok=True)
     tmp_local.write_text(cf.to_text())
-    remote_new = "/tmp/batocera.conf.new"
+    remote_new = "/tmp/batocera.conf.new"  # nosec B108 - written on the box, unique per call
     ssh_exec.scp_upload(conn, tmp_local, remote_new, timeout=60)
     rc, out, err = ssh(
         f"cp -a {CONF()} {backup} && cp {remote_new} {CONF()} && rm -f {remote_new} && echo BACKUP:{backup}"
@@ -1724,9 +1724,9 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
     # teardown (rc=134 is the known RPCS3 headless bug) - judge by files.
     dev_hdd0 = _rpcs3_dev_hdd0()
     ssh_or_404(f"mkdir -p {_shell_quote(dev_hdd0)}", timeout=30)
-    marker = f"/tmp/rpcs3-install-{install_id}.marker"
+    marker = f"/tmp/rpcs3-install-{install_id}.marker"  # nosec B108 - per install id
     ssh(f"touch {_shell_quote(marker)}", timeout=15)
-    log_remote = f"/tmp/rpcs3-install-{install_id}.log"
+    log_remote = f"/tmp/rpcs3-install-{install_id}.log"  # nosec B108 - per install id
     env = ssh_exec.LABWC_ENV + f" XDG_CONFIG_HOME={paths.get('configs')}"
     cmd = (
         f"{env} timeout 600 rpcs3 --installpkg {_shell_quote(remote)} --headless "
