@@ -2241,27 +2241,43 @@ def _lichii_parse_dirs(text: str) -> list[str]:
     return [entries[i] for i in sorted(entries) if entries[i]]
 
 
-def _lichii_get_ui_bool(text: str, key: str, default: bool = False) -> bool:
+def _lichii_get_bool(text: str, section_name: str, key: str, default: bool = False) -> bool:
     section = ""
     for line in (text or "").splitlines():
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             section = stripped[1:-1]
             continue
-        if section == "UI" and "=" in line:
+        if section == section_name and "=" in line:
             k, v = line.split("=", 1)
             if k.strip() == key:
-                return v.strip().lower() == "true"
+                return v.strip().lower() in ("true", "1", "yes", "on")
     return default
 
 
-def _lichii_set_ui_key(lines: list[str], start: int, end: int, key: str, value: str) -> None:
-    for i in range(start + 1, end):
-        if lines[i].strip().startswith(key + "=") or lines[i].strip().startswith(key + "\\"):
-            if lines[i].strip().startswith(key + "="):
-                lines[i] = f"{key}={value}"
-                return
-    lines.insert(end, f"{key}={value}")
+def _lichii_get_ui_bool(text: str, key: str, default: bool = False) -> bool:
+    return _lichii_get_bool(text, "UI", key, default)
+
+
+def _lichii_set_section_key(lines: list[str], section: str, key: str, value: str) -> None:
+    bounds = _lichii_section_bounds(lines, section)
+    if bounds is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append(f"[{section}]")
+        lines.append("")
+        bounds = _lichii_section_bounds(lines, section)
+    assert bounds is not None
+    s0, s1 = bounds
+    for i in range(s0 + 1, s1):
+        stripped = lines[i].strip()
+        if stripped.startswith(key + "="):
+            lines[i] = f"{key}={value}"
+            return
+        if stripped.startswith(key + "\\"):
+            # keep default marker lines untouched; search for the value line
+            continue
+    lines.insert(s1, f"{key}={value}")
 
 
 def _lichii_section_bounds(lines: list[str], name: str) -> tuple[int, int] | None:
@@ -2281,6 +2297,7 @@ def _lichii_set_dirs(
     hide_backend_warning: bool | None = None,
     force_x11: bool | None = None,
     fullscreen: bool | None = None,
+    docked_mode: bool | None = None,
 ) -> str:
     existing = _lichii_parse_dirs(text)
     builtins = [d for d in existing if d in _LICHII_BUILTIN_DIRS]
@@ -2323,23 +2340,16 @@ def _lichii_set_dirs(
     s0, s1 = bounds
     kept = [ln for ln in lines[s0 + 1 : s1] if not ln.strip().startswith("Paths\\gamedirs\\")]
     lines[s0 + 1 : s1] = kept + block
-    bounds = _lichii_section_bounds(lines, "UI")
-    assert bounds is not None
-    s0, s1 = bounds
     if hide_backend_warning is not None:
-        _lichii_set_ui_key(
-            lines, s0, s1, "gui_hide_backend_warning", "true" if hide_backend_warning else "false"
+        _lichii_set_section_key(
+            lines, "UI", "gui_hide_backend_warning", "true" if hide_backend_warning else "false"
         )
-    bounds = _lichii_section_bounds(lines, "UI")
-    assert bounds is not None
-    s0, s1 = bounds
     if force_x11 is not None:
-        _lichii_set_ui_key(lines, s0, s1, "gui_force_x11", "true" if force_x11 else "false")
-    bounds = _lichii_section_bounds(lines, "UI")
-    assert bounds is not None
-    s0, s1 = bounds
+        _lichii_set_section_key(lines, "UI", "gui_force_x11", "true" if force_x11 else "false")
     if fullscreen is not None:
-        _lichii_set_ui_key(lines, s0, s1, "fullscreen", "true" if fullscreen else "false")
+        _lichii_set_section_key(lines, "UI", "fullscreen", "true" if fullscreen else "false")
+    if docked_mode is not None:
+        _lichii_set_section_key(lines, "System", "use_docked_mode", "1" if docked_mode else "0")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -2465,6 +2475,7 @@ def _lichii_payload(paths_map: dict[str, str]) -> dict:
         "hide_backend_warning": _lichii_get_ui_bool(text, "gui_hide_backend_warning", False),
         "force_x11": _lichii_get_ui_bool(text, "gui_force_x11", False),
         "fullscreen": _lichii_get_ui_bool(text, "fullscreen", False),
+        "docked_mode": _lichii_get_bool(text, "System", "use_docked_mode", False),
     }
 
 
@@ -2481,6 +2492,7 @@ class LichiiFoldersIn(BaseModel):
     hide_backend_warning: bool | None = None
     force_x11: bool | None = None
     fullscreen: bool | None = None
+    docked_mode: bool | None = None
 
 
 @app.get("/api/extras/lichii/config")
@@ -2546,6 +2558,7 @@ def lichii_config_set(body: LichiiFoldersIn):
         hide_backend_warning=body.hide_backend_warning,
         force_x11=body.force_x11,
         fullscreen=body.fullscreen,
+        docked_mode=body.docked_mode,
     )
     running = _remote_truth(
         "ps -ef | grep -F '/userdata/system/lichii/appimages/' | grep -v grep | grep -q . && echo YES"
