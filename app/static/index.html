@@ -977,6 +977,8 @@ $('#upPlatform').onchange=e=>{
   syncPsnAvailability();
   browsePath='';
   loadTargets();
+  const src=document.querySelector('input[name="upSource"]:checked').value;
+  if(src==='box'||src==='smb')applySourcePanels();
 };
 
 // target game dropdown + batch install-all
@@ -999,6 +1001,7 @@ async function loadPlatforms(){
     .sort((a,b)=>a.label.localeCompare(b.label,'pt-BR'));
   sel.innerHTML=list.map(p=>`<option value="${p.v}">${esc(p.label)}</option>`).join('');
   if(prev&&list.some(p=>p.v===prev))sel.value=prev;
+  if(!sel.value&&sel.options.length)sel.selectedIndex=0;
   const hint=$('#updFolderHint');
   if(hint)hint.innerHTML=`📁 ${esc(t('upd.folderHint'))} <b>${esc(platformFolder(sel.value))}/update</b> · dlc: <b>${esc(platformFolder(sel.value))}/dlc</b>`;
   loadTargets();
