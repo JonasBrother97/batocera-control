@@ -645,7 +645,7 @@ def ps3_installed():
         return {"titles": [], "note": "dev_hdd0/game does not exist yet (no package installed via RPCS3)"}
     titles = []
     for tid in [ln.strip() for ln in out.splitlines() if ln.strip()][:50]:
-        if not re.fullmatch(r"[A-Z]{4}\d{5}", tid):
+        if not re.fullmatch(r"[A-Z]{4}\d{5}", tid) or tid == "TEST12345":
             continue  # skip RPCS3 placeholder dirs (TEST12345, locks)
         info: dict = {"dir": tid}
         sfo = _b64_cat(f"{base}/{tid}/USRDIR/PARAM.SFO")
