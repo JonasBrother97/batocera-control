@@ -251,5 +251,6 @@ class Lichii(Emulator):
             "XDG_CONFIG_HOME": "/userdata/system/.config",
             "XDG_DATA_HOME": "/userdata/system/.local/share",
             "XDG_CACHE_HOME": "/userdata/system/.cache",
+            "LANG": "en_US.utf8",
         }
         return Command(args=[str(appimage), "--fullscreen", str(self.config.rom)], env=env)
