@@ -2272,9 +2272,49 @@ def _lichii_set_dirs(text: str, user_dirs: list[str]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _current_theme_root() -> str:
+    system = paths.get("system")
+    rc, out, _ = ssh(
+        f"cat {_shell_quote(system + '/configs/emulationstation/es_settings.cfg')} 2>/dev/null",
+        timeout=20,
+    )
+    theme = "Alekfull-ARTFLIX"
+    if rc == 0:
+        m = re.search(r'name="ThemeSet"\s+value="([^"]+)"', out)
+        if m and m.group(1):
+            theme = m.group(1)
+    return paths.get("userdata") + "/themes/" + theme
+
+
+def _install_lichii_theme_assets() -> None:
+    assets = Path(__file__).resolve().parent / "assets" / "switch2"
+    theme_root = _current_theme_root()
+    mapping = {
+        "switch2_logo.png": theme_root + "/assets/logos/switch2.png",
+        "switch2_art.jpg": theme_root + "/assets/arts/switch2.jpg",
+        "switch2_art_720.jpg": theme_root + "/assets/arts/720/switch2.jpg",
+        "switch2_art_540.jpg": theme_root + "/assets/arts/540/switch2.jpg",
+        "custom.xml": theme_root + "/switch2/custom.xml",
+    }
+    for name, remote in mapping.items():
+        local = assets / name
+        if not local.is_file():
+            continue
+        tmp = os.path.join(tempfile.gettempdir(), name + ".new")
+        ssh_exec.scp_upload(conn, local, tmp, timeout=60)
+        rc, out, err = ssh(
+            f"mkdir -p {_shell_quote(os.path.dirname(remote))} && "
+            f"cp {_shell_quote(tmp)} {_shell_quote(remote)} && rm -f {_shell_quote(tmp)} && echo OK",
+            timeout=60,
+        )
+        if rc != 0 or "OK" not in out:
+            raise HTTPException(502, f"failed to install theme asset {name}: {(err or out).strip()[-200:]}")
+
+
 def _write_lichii_system_entry() -> None:
     from xml.sax.saxutils import escape
 
+    _install_lichii_theme_assets()
     system = paths.get("system")
     roms = paths.get("roms")
     launcher = system + "/lichii/launch/lichii-run.sh"
@@ -2303,7 +2343,7 @@ def _write_lichii_system_entry() -> None:
 \t\t<extension>.nup .NUP .nsp .NSP .xci .XCI .xcz .XCZ .nsz .NSZ</extension>
 \t\t<command>{escape(launcher)} %ROM%</command>
 \t\t<platform>switch</platform>
-\t\t<theme>switch</theme>
+\t\t<theme>switch2</theme>
 \t</system>
 </systemList>
 """

@@ -1,0 +1,41 @@
+<theme>
+	<formatVersion>4</formatVersion>
+
+	<view name="system">
+		<text name="info1" extra="true">
+			<text>Nintendo Switch 2 is Nintendo's hybrid console released in 2025, successor to the Switch. It plays Nintendo Switch 2 games and is backwards compatible with Nintendo Switch games.</text>
+		</text>
+
+		<text name="info1" extra="true" lang="PT">
+			<text>O Nintendo Switch 2 é o console híbrido da Nintendo lançado em 2025, sucessor do Switch. Roda jogos de Nintendo Switch 2 e é compatível com jogos do Nintendo Switch.</text>
+		</text>
+
+		<text name="info1" extra="true" lang="EN">
+			<text>Nintendo Switch 2 is Nintendo's hybrid console released in 2025, successor to the Switch. It plays Nintendo Switch 2 games and is backwards compatible with Nintendo Switch games.</text>
+		</text>
+
+		<text name="info1" extra="true" lang="ES">
+			<text>Nintendo Switch 2 es la consola híbrida de Nintendo lanzada en 2025, sucesora de Switch. Reproduce juegos de Nintendo Switch 2 y es compatible con juegos de Nintendo Switch.</text>
+		</text>
+
+		<text name="info1" extra="true" lang="FR">
+			<text>La Nintendo Switch 2 est la console hybride de Nintendo sortie en 2025, successeur de la Switch. Elle lit les jeux Nintendo Switch 2 et est rétrocompatible avec les jeux Nintendo Switch.</text>
+		</text>
+
+		<text name="info1" extra="true" lang="DE">
+			<text>Die Nintendo Switch 2 ist Nintendos Hybridkonsole aus dem Jahr 2025 und Nachfolger der Switch. Sie spielt Nintendo Switch 2-Spiele und ist abwärtskompatibel mit Nintendo Switch-Spielen.</text>
+		</text>
+
+		<text name="info2" extra="true">
+			<text>Nintendo Switch 2</text>
+		</text>
+
+		<text name="info3" extra="true">
+			<text>2025</text>
+		</text>
+
+		<text name="info4" extra="true">
+			<text>Nintendo</text>
+		</text>
+	</view>
+</theme>
