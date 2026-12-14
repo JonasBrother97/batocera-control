@@ -10,6 +10,7 @@ console — over SSH, with no agent on the box.
 [![CI](https://github.com/JonasBrother97/batocera-control/actions/workflows/ci.yml/badge.svg)](https://github.com/JonasBrother97/batocera-control/actions/workflows/ci.yml)
 [![Docker Hub](https://img.shields.io/docker/v/jonasbrother97/batocera-control?label=Docker%20Hub&logo=docker&logoColor=white)](https://hub.docker.com/r/jonasbrother97/batocera-control)
 [![Python](https://img.shields.io/badge/Python-3.13-3776ab?logo=python&logoColor=white)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-MIT-3da639)](LICENSE)
 
 [Getting started](#getting-started) · [Configuration](#configuration) · [Paths](#portable-paths) · [Presets](#presets) · [Logs](#logs) · [Tests](#tests)
 
@@ -172,6 +173,10 @@ publishes `docker.io/jonasbrother97/batocera-control` on `v*` tags (semver).
   provided as a file.
 - RPCS3 needs firmware installed on the box before games run.
 - The app drives one Batocera box per instance.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
 
 ## Credits
 
