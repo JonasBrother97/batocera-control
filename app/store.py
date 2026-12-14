@@ -38,6 +38,17 @@ class Store:
                     kind TEXT NOT NULL,
                     detail TEXT
                 );
+                CREATE TABLE IF NOT EXISTS extras (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts REAL NOT NULL,
+                    kind TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    version TEXT,
+                    sha256 TEXT,
+                    detail TEXT,
+                    paths TEXT,
+                    status TEXT NOT NULL
+                );
                 """
             )
 
@@ -92,6 +103,42 @@ class Store:
             "SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [{"id": r["id"], "ts": r["ts"], "kind": r["kind"], "detail": r["detail"]}
                 for r in rows]
+
+    def add_extra(self, kind: str, name: str, version: str = "", sha256: str = "",
+                  detail: str = "", paths: list | None = None,
+                  status: str = "installed") -> int:
+        with _LOCK, self.conn:
+            cur = self.conn.execute(
+                "INSERT INTO extras (ts, kind, name, version, sha256, detail, paths, status) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (time.time(), kind, name, version, sha256, detail,
+                 json.dumps(paths or []), status))
+            return int(cur.lastrowid)
+
+    def list_extras(self, limit: int = 100) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT * FROM extras ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["paths"] = json.loads(d.get("paths") or "[]")
+            except json.JSONDecodeError:
+                d["paths"] = []
+            out.append(d)
+        return out
+
+    def latest_extra(self, name: str) -> dict | None:
+        rows = self.list_extras(200)
+        for r in rows:
+            if r["name"] == name:
+                return r
+        return None
+
+    def set_extra_status(self, extra_id: int, status: str, detail: str = "") -> None:
+        with _LOCK, self.conn:
+            self.conn.execute("UPDATE extras SET status=?, detail=? WHERE id=?",
+                              (status, detail, extra_id))
 
     @staticmethod
     def _row(r: sqlite3.Row) -> dict:

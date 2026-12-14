@@ -176,5 +176,32 @@ class TestPsnUpdates(unittest.TestCase):
             psn_updates.normalize_title_id("nope")
 
 
+class TestExtras(unittest.TestCase):
+    def test_parse_pacman_q(self):
+        import extras
+        got = extras.parse_pacman_q("batocera 44.0-1\neden-emu 1.0-2\n")
+        self.assertEqual(got, [{"name": "batocera", "version": "44.0-1"},
+                               {"name": "eden-emu", "version": "1.0-2"}])
+
+    def test_parse_store_list(self):
+        import extras
+        got = extras.parse_store_list("Available packages:\nclonehero\nzaparoo-core\nclonehero\n")
+        self.assertEqual(got, ["clonehero", "zaparoo-core"])
+
+    def test_store_extras_ledger(self):
+        import tempfile as _tf
+        from store import Store
+        with _tf.TemporaryDirectory() as td:
+            s = Store(Path(td) / "ledger.sqlite")
+            rid = s.add_extra(kind="recipe", name="clonehero", version="v1",
+                              sha256="abc", paths=["/userdata/roms/ports/CloneHero"],
+                              status="installed")
+            got = s.latest_extra("clonehero")
+            self.assertEqual(got["id"], rid)
+            self.assertEqual(got["paths"], ["/userdata/roms/ports/CloneHero"])
+            s.set_extra_status(rid, "removed")
+            self.assertEqual(s.latest_extra("clonehero")["status"], "removed")
+
+
 if __name__ == "__main__":
     unittest.main()

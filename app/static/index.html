@@ -56,7 +56,8 @@
   nav button:nth-child(2)::before{content:"⚙"}
   nav button:nth-child(3)::before{content:"▤"}
   nav button:nth-child(4)::before{content:"⇩"}
-  nav button:nth-child(5)::before{content:"↺"}
+  nav button:nth-child(5)::before{content:"✚"}
+  nav button:nth-child(6)::before{content:"↺"}
   nav button:hover{background:var(--panel2);color:var(--txt)}
   nav button.on{background:var(--grad);color:#fff;font-weight:600;box-shadow:0 6px 18px rgba(124,58,237,.35)}
 
@@ -186,6 +187,7 @@
   <button data-tab="config" data-i18n="tab.config">Configuration</button>
   <button data-tab="biblio" data-i18n="tab.library">Library</button>
   <button data-tab="updates" data-i18n="tab.updates">Updates / DLC</button>
+  <button data-tab="extras" data-i18n="tab.extras">Extras</button>
   <button data-tab="hist" data-i18n="tab.history">History</button>
 </nav>
 <main>
@@ -365,6 +367,36 @@
     </div>
   </section>
 
+  <!-- EXTRAS -->
+  <section class="tab" id="tab-extras">
+    <div class="card">
+      <h2>Clone Hero</h2>
+      <div id="cloneStatus" class="dim">…</div>
+      <p class="dim" data-i18n="ex.cloneNote">Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.</p>
+      <label data-i18n="ex.urlOverride">Download URL (blank = official recipe URL)</label>
+      <input id="cloneUrl" placeholder="https://github.com/clonehero-game/releases/...">
+      <div class="row" style="align-items:center;margin-top:10px">
+        <div style="flex:0"><button class="btn" id="btnCloneInstall" data-requires-box disabled data-i18n="ex.install">Install</button></div>
+        <div style="flex:0"><button class="btn secondary" id="btnCloneUninstall" data-requires-box disabled data-i18n="ex.uninstall">Uninstall</button></div>
+        <div><label style="display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:13.5px"><input type="checkbox" id="clonePurge"><span data-i18n="ex.purgeData">also delete songs/settings (.clonehero)</span></label></div>
+      </div>
+      <span class="dim" id="cloneActionStatus"></span>
+    </div>
+    <div class="card">
+      <h2 data-i18n="ex.storeTitle">Content Downloader (batocera-store)</h2>
+      <div class="dim" id="storeRepos"></div>
+      <div class="row" style="margin-top:6px">
+        <div style="flex:0"><button class="btn secondary" id="btnStoreRefresh" data-requires-box disabled data-i18n="ex.refresh">Refresh list</button></div>
+        <div style="flex:0"><button class="btn secondary" id="btnStoreUpdate" data-requires-box disabled data-i18n="ex.updateAll">Update all installed</button></div>
+        <div><label data-i18n="ex.filter">Filter packages…</label><input id="storeFilter" data-i18n-ph="ex.filter"></div>
+      </div>
+      <h3 data-i18n="ex.installedPkgs">Installed packages</h3>
+      <div id="storeInstalled"><span class="dim">…</span></div>
+      <h3 data-i18n="ex.availablePkgs">Available packages</h3>
+      <div id="storeAvailable"><span class="dim">…</span></div>
+    </div>
+  </section>
+
   <!-- HISTORY -->
   <section class="tab" id="tab-hist">
     <div class="card">
@@ -425,7 +457,7 @@ en:{
   "conn.installKey":"Install key via password","conn.keyHelp":"Installing the key writes to the box's authorized_keys and tests passwordless login right after.",
   "conn.saved":"Connection saved.","conn.offline":"Batocera unreachable — actions blocked until SSH responds","conn.needPass":"Enter the box's current password in the Password field.",
   "conn.sshOk":"SSH OK: ","token.prompt":"App token (CONTROL_TOKEN):","token.invalid":"invalid token",
-  "tab.system":"System","tab.config":"Configuration","tab.library":"Library","tab.updates":"Updates / DLC","tab.history":"History",
+  "tab.system":"System","tab.config":"Configuration","tab.library":"Library","tab.updates":"Updates / DLC","tab.history":"History","tab.extras":"Extras",
   "common.loading":"loading…","common.save":"Save","common.close":"Close","common.confirm":"Confirm","common.cancel":"Cancel","common.value":"Value",
   "sys.title":"System","sys.version":"Version","sys.kernel":"Kernel","sys.uptime":"Uptime","sys.disk":"Disk /userdata","sys.ip":"IP","sys.sensors":"Sensors","sys.displayLog":"Last display.log",
   "sys.restartEs":"Restart EmulationStation","sys.reboot":"Reboot Batocera","sys.shutdown":"Shut down Batocera",
@@ -462,7 +494,7 @@ en:{
   "smb.scanned":"{n} file(s) found on the share","smb.pickFirst":"pick a file in the browser first","smb.fetching":"fetching from SMB…",
   "hist.installs":"Update/DLC installations","hist.filter":"Filter history…","hist.events":"Events","hist.when":"When","hist.platform":"Platform","hist.file":"File","hist.status":"Status","hist.detail":"Detail","hist.type":"Type",
   "hist.none":"no installations yet","hist.rollback":"Rollback","hist.confirmRollback":"Remove the files copied by installation #{id}? Data already installed inside the emulator is not deleted.",
-  "err.network":"network failure on upload"
+  "err.network":"network failure on upload","ex.install":"Install","ex.uninstall":"Uninstall","ex.remove":"Remove","ex.refresh":"Refresh list","ex.updateAll":"Update all installed","ex.working":"working… (can take minutes)","ex.installed":"Installed","ex.notInstalled":"Not installed","ex.cloneNote":"Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.","ex.urlOverride":"Download URL (blank = official recipe URL)","ex.purgeData":"also delete songs/settings (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filter packages…","ex.installedPkgs":"Installed packages","ex.availablePkgs":"Available packages"
 },
 pt:{
   "app.title":"🎮 Batocera Control","conn.test":"Testar SSH","conn.button":"Conexão / chave SSH",
@@ -473,7 +505,7 @@ pt:{
   "conn.installKey":"Instalar chave via senha","conn.keyHelp":"Instalar a chave grava no authorized_keys da caixa e testa o login sem senha em seguida.",
   "conn.saved":"Conexão salva.","conn.offline":"Batocera inacessível — ações bloqueadas até o SSH responder","conn.needPass":"Informe a senha atual da caixa no campo Senha.",
   "conn.sshOk":"SSH OK: ","token.prompt":"Token da app (CONTROL_TOKEN):","token.invalid":"token inválido",
-  "tab.system":"Sistema","tab.config":"Configuração","tab.library":"Biblioteca","tab.updates":"Updates / DLC","tab.history":"Histórico",
+  "tab.system":"Sistema","tab.config":"Configuração","tab.library":"Biblioteca","tab.updates":"Updates / DLC","tab.history":"Histórico","tab.extras":"Extras",
   "common.loading":"carregando…","common.save":"Salvar","common.close":"Fechar","common.confirm":"Confirmar","common.cancel":"Cancelar","common.value":"Valor",
   "sys.title":"Sistema","sys.version":"Versão","sys.kernel":"Kernel","sys.uptime":"Uptime","sys.disk":"Disco /userdata","sys.ip":"IP","sys.sensors":"Sensores","sys.displayLog":"Último display.log",
   "sys.restartEs":"Reiniciar EmulationStation","sys.reboot":"Reiniciar o Batocera","sys.shutdown":"Desligar o Batocera",
@@ -510,7 +542,7 @@ pt:{
   "smb.scanned":"{n} arquivo(s) encontrado(s) no share","smb.pickFirst":"selecione um arquivo no navegador primeiro","smb.fetching":"buscando do SMB…",
   "hist.installs":"Instalações de update/DLC","hist.filter":"Filtrar histórico…","hist.events":"Eventos","hist.when":"Quando","hist.platform":"Plataforma","hist.file":"Arquivo","hist.status":"Status","hist.detail":"Detalhe","hist.type":"Tipo",
   "hist.none":"nenhuma instalação ainda","hist.rollback":"Rollback","hist.confirmRollback":"Remover os arquivos copiados pela instalação #{id}? Dados já instalados dentro do emulador não são apagados.",
-  "err.network":"falha de rede no upload"
+  "err.network":"falha de rede no upload","ex.install":"Instalar","ex.uninstall":"Desinstalar","ex.remove":"Remover","ex.refresh":"Atualizar lista","ex.updateAll":"Atualizar todos os instalados","ex.working":"trabalhando… (pode levar minutos)","ex.installed":"Instalado","ex.notInstalled":"Não instalado","ex.cloneNote":"Build Linux oficial instalada como Port (receita da wiki): baixa na caixa, extrai em roms/ports/CloneHero, músicas em /userdata/system/.clonehero/Songs/. A primeira abertura pede mouse/teclado pro setup do controle.","ex.urlOverride":"URL de download (vazio = URL oficial da receita)","ex.purgeData":"apagar também músicas/config (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filtrar pacotes…","ex.installedPkgs":"Pacotes instalados","ex.availablePkgs":"Pacotes disponíveis"
 }};
 let LANG=localStorage.getItem('bcLang')||'en';
 const t=(k,vars={})=>{let s=(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;for(const[key,val]of Object.entries(vars))s=s.split('{'+key+'}').join(val);return s;};
@@ -547,7 +579,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('on'));
   $('#tab-'+b.dataset.tab).classList.add('on');
-  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger,updates:()=>{loadSmbStatus();loadTargets();}}[b.dataset.tab]||(()=>{}))();
+  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger,extras:loadExtras,updates:()=>{loadSmbStatus();loadTargets();}}[b.dataset.tab]||(()=>{}))();
 });
 
 // connection
@@ -559,6 +591,8 @@ function setConnected(ok){
     .forEach(id=>{$('#'+id).disabled=!ok;});
   $('#btnInstall').disabled=!(ok&&currentUpload);
   refreshBatchBtn();
+  document.querySelectorAll('[data-requires-box]').forEach(b=>{if(b.id!=='btnCloneUninstall')b.disabled=!ok;});
+  if(typeof refreshCloneButtons==='function')refreshCloneButtons();
 }
 function refreshBatchBtn(){
   const inst=['rpcs3','switch-eden','switch-ryujinx'].includes($('#upPlatform').value);
@@ -989,6 +1023,75 @@ window.rollbackInstall=async id=>{
   try{const r=await api('/api/installs/'+id+'/rollback',{method:'POST',body:'{}'});toast(r.message,'ok');loadLedger();}
   catch(e){toast(e.message,'err');}
 };
+
+// ---- Extras (Clone Hero recipe + batocera-store) ----
+let cloneInstalled=false;
+function refreshCloneButtons(){
+  $('#btnCloneUninstall').disabled=!connected||!cloneInstalled;
+}
+async function loadExtras(){
+  try{
+    const c=await api('/api/extras/catalog');
+    const ch=(c.recipes||[])[0]||{};
+    cloneInstalled=!!ch.installed;
+    $('#cloneStatus').innerHTML=cloneInstalled
+      ?'<span class="status-ok">●</span> <b>'+esc(t('ex.installed'))+'</b> — '+esc(ch.version||'')+' <span class="dim">'+esc(ch.binary||'')+'</span>'
+      :'<span class="dim">'+esc(t('ex.notInstalled'))+'</span>';
+    refreshCloneButtons();
+  }catch(e){$('#cloneStatus').innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';}
+  loadStore();
+}
+$('#btnCloneInstall').onclick=async()=>{
+  if(!await confirmDlg(t('ex.install'),'Clone Hero'))return;
+  const btn=$('#btnCloneInstall');btn.disabled=true;$('#cloneActionStatus').textContent=t('ex.working');
+  try{
+    const url=$('#cloneUrl').value.trim()||undefined;
+    const r=await api('/api/extras/clonehero/install',{method:'POST',body:JSON.stringify(url?{url}:{})});
+    toast(r.message,'ok');loadExtras();
+  }catch(e){toast(e.message,'err');}
+  $('#cloneActionStatus').textContent='';refreshCloneButtons();
+};
+$('#btnCloneUninstall').onclick=async()=>{
+  const purge=$('#clonePurge').checked;
+  if(!await confirmDlg(t('ex.uninstall'),purge?t('ex.purgeData'):'Clone Hero'))return;
+  const btn=$('#btnCloneUninstall');btn.disabled=true;$('#cloneActionStatus').textContent=t('ex.working');
+  try{
+    const r=await api('/api/extras/clonehero/uninstall',{method:'POST',body:JSON.stringify({purge_data:purge})});
+    toast('OK — '+r.removed.length+' path(s)','ok');loadExtras();
+  }catch(e){toast(e.message,'err');}
+  $('#cloneActionStatus').textContent='';refreshCloneButtons();
+};
+async function loadStore(){
+  const dis=connected?'':'disabled';
+  try{
+    const r=await api('/api/extras/store/packages');
+    $('#storeRepos').textContent=(r.repositories||[]).join(' · ');
+    $('#storeInstalled').innerHTML=r.installed.length?'<table>'+r.installed.map(p=>`<tr><td><b>${esc(p.name)}</b> <span class="dim">${esc(p.version)}</span></td><td style="text-align:right"><button class="btn secondary" style="margin:0;padding:4px 10px" data-store-remove="${esc(p.name)}" ${dis}>${esc(t('ex.remove'))}</button></td></tr>`).join('')+'</table>':'<span class="dim">—</span>';
+    $('#storeAvailable').innerHTML=r.available.length?'<table>'+r.available.map(n=>`<tr><td>${esc(n)}</td><td style="text-align:right"><button class="btn secondary" style="margin:0;padding:4px 10px" data-store-install="${esc(n)}" ${dis}>${esc(t('ex.install'))}</button></td></tr>`).join('')+'</table>':'<span class="dim">—</span>';
+    document.querySelectorAll('[data-store-install]').forEach(b=>b.onclick=()=>storeAction('install',b.dataset.storeInstall));
+    document.querySelectorAll('[data-store-remove]').forEach(b=>b.onclick=()=>storeAction('remove',b.dataset.storeRemove));
+    applyStoreFilter();
+  }catch(e){
+    $('#storeInstalled').innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';$('#storeAvailable').innerHTML='';
+  }
+}
+async function storeAction(action,pkg){
+  if(!connected)return toast(t('conn.offline'),'err');
+  const title=action==='install'?t('ex.install'):action==='remove'?t('ex.remove'):action==='update'?t('ex.updateAll'):t('ex.refresh');
+  if(action!=='refresh'&&!await confirmDlg(title,pkg||''))return;
+  toast(t('ex.working'),'info');
+  try{
+    const r=await api('/api/extras/store/action',{method:'POST',body:JSON.stringify({action,package:pkg||null})});
+    toast(r.message,'ok');loadStore();
+  }catch(e){toast(e.message,'err');}
+}
+$('#btnStoreRefresh').onclick=()=>storeAction('refresh');
+$('#btnStoreUpdate').onclick=()=>storeAction('update');
+function applyStoreFilter(){
+  const q=($('#storeFilter')?.value||'').toLowerCase();
+  document.querySelectorAll('#storeInstalled tr,#storeAvailable tr').forEach(tr=>{tr.style.display=!q||tr.textContent.toLowerCase().includes(q)?'':'none';});
+}
+$('#storeFilter').addEventListener('input',applyStoreFilter);
 
 // ---- search/filter wiring (Library, Config, History, Updates) ----
 $('#sysFilter').addEventListener('input',e=>{

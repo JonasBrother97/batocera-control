@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import conf as conf_mod
+import extras as extras_mod
 import parsers
 import psn_updates
 import smb as smb_mod
@@ -1148,6 +1149,157 @@ def logs(name: str, lines: int = 120):
     lines = max(10, min(int(lines), 1000))
     out = ssh_or_404(f"tail -n {lines} '{allowed[name]}' 2>/dev/null || echo '(no log yet)'", timeout=30)
     return {"log": out[-20000:]}
+
+
+# --------------------------------------------------------------- extras (ports recipes + pacman store)
+@app.get("/api/extras/catalog")
+def extras_catalog():
+    recipe = extras_mod.CLONEHERO_RECIPE
+    rc, out, _ = ssh(f"test -x {recipe['binary']} && echo YES; "
+                     f"test -f {recipe['launcher']} && echo LAUNCHER", timeout=30)
+    latest = store.latest_extra("clonehero")
+    return {
+        "reachable": rc == 0,
+        "recipes": [{
+            "name": recipe["name"], "title": recipe["title"],
+            "version": recipe["version"], "url": recipe["url"],
+            "installed": rc == 0 and "YES" in out,
+            "launcher_ok": "LAUNCHER" in out,
+            "binary": recipe["binary"], "songs_dir": recipe["songs_dir"],
+            "ledger_version": (latest or {}).get("version"),
+            "ledger_status": (latest or {}).get("status"),
+        }],
+    }
+
+
+class CloneInstallIn(BaseModel):
+    url: str | None = None
+
+
+@app.post("/api/extras/clonehero/install")
+def clonehero_install(body: CloneInstallIn):
+    recipe = extras_mod.CLONEHERO_RECIPE
+    url = (body.url or "").strip() or recipe["url"]
+    if not url.startswith("https://"):
+        raise HTTPException(400, "download URL must be https")
+    pinned = recipe["sha1"] if url == recipe["url"] else ""
+    script = f"""
+mkdir -p /userdata/roms/ports/CloneHero /userdata/system/.clonehero/Songs
+cd /tmp && rm -f clonehero-linux.tar
+curl -fsSL -o clonehero-linux.tar {_shell_quote(url)} || wget -q -O clonehero-linux.tar {_shell_quote(url)}
+"""
+    if pinned:
+        script += (f'ACTUAL=$(sha1sum clonehero-linux.tar | cut -d" " -f1)\n'
+                   f'[ "$ACTUAL" = "{pinned}" ] || {{ echo "SHA1_MISMATCH $ACTUAL"; exit 3; }}\n')
+    script += """
+tar -xf clonehero-linux.tar -C /userdata/roms/ports/CloneHero
+chmod +x /userdata/roms/ports/CloneHero/Standalone/clonehero
+cat > /userdata/roms/ports/CloneHero.sh <<'EOS'
+#!/bin/bash
+DIR="$(dirname "$(readlink -f "$0")")"
+cd "${DIR}/CloneHero/Standalone"
+unclutter-remote -s
+./clonehero
+unclutter-remote -h
+EOS
+chmod +x /userdata/roms/ports/CloneHero.sh
+ln -sfn /userdata/system/.clonehero/Songs /userdata/roms/ports/CloneHero/Songs
+test -x /userdata/roms/ports/CloneHero/Standalone/clonehero && echo BINARY_OK
+echo "ACTUAL_SHA1=$(sha1sum clonehero-linux.tar | cut -d' ' -f1)"
+ldd /userdata/roms/ports/CloneHero/Standalone/clonehero 2>/dev/null | grep "not found" || echo LIBS_OK
+echo INSTALL_DONE
+"""
+    rc, out, err = ssh(script, timeout=1200)
+    combined = (out + err).strip()
+    m = re.search(r"ACTUAL_SHA1=([0-9a-f]{40})", combined)
+    actual_sha1 = m.group(1) if m else ""
+    paths = [recipe["install_dir"], recipe["launcher"]]
+    if rc != 0 or "INSTALL_DONE" not in combined:
+        store.add_extra(kind="recipe", name="clonehero", version=recipe["version"],
+                        sha256=actual_sha1, detail=combined[-1200:], paths=paths,
+                        status="failed")
+        raise HTTPException(502, f"Clone Hero install failed: {combined[-400:]}")
+    libs_ok = "LIBS_OK" in combined
+    extra_id = store.add_extra(
+        kind="recipe", name="clonehero", version=recipe["version"], sha256=actual_sha1,
+        detail=f"sha1={actual_sha1} libs_ok={libs_ok}", paths=paths, status="installed")
+    store.add_event("extras", f"clonehero installed (#{extra_id})")
+    return {"ok": True, "id": extra_id, "sha1": actual_sha1, "libs_ok": libs_ok,
+            "binary_ok": "BINARY_OK" in combined,
+            "message": "Clone Hero installed. In EmulationStation: Start > Game Settings > "
+                       "Refresh gamelists, then open Ports. First launch needs mouse/keyboard "
+                       "for controller setup; add songs to /userdata/system/.clonehero/Songs/.",
+            "output_tail": combined[-800:]}
+
+
+class CloneUninstallIn(BaseModel):
+    purge_data: bool = False
+
+
+@app.post("/api/extras/clonehero/uninstall")
+def clonehero_uninstall(body: CloneUninstallIn):
+    recipe = extras_mod.CLONEHERO_RECIPE
+    latest = store.latest_extra("clonehero")
+    paths = [recipe["install_dir"], recipe["launcher"]]
+    if latest and latest.get("paths"):
+        paths = [p for p in latest["paths"] if isinstance(p, str)]
+    allowed = [p for p in paths if p.startswith("/userdata/")]
+    if body.purge_data:
+        allowed.append(recipe["data_dir"])
+    if not allowed:
+        raise HTTPException(400, "nothing to remove")
+    quoted = " ".join(_shell_quote(p) for p in allowed)
+    rc, out, err = ssh(f"rm -rf {quoted} && echo REMOVED", timeout=180)
+    if rc != 0 or "REMOVED" not in out:
+        raise HTTPException(502, f"uninstall failed: {(err or out).strip()[-300:]}")
+    if latest:
+        store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
+    store.add_event("extras", f"clonehero uninstalled (purge_data={body.purge_data})")
+    return {"ok": True, "removed": allowed}
+
+
+@app.get("/api/extras/store/packages")
+def store_packages():
+    rc, out, err = ssh("pacman -Q 2>/dev/null", timeout=120)
+    if rc != 0:
+        raise HTTPException(502, f"pacman -Q failed: {(err or out).strip()[-300:]}")
+    installed = extras_mod.parse_pacman_q(out)
+    rc2, out2, _ = ssh("batocera-store list 2>/dev/null", timeout=180)
+    available = extras_mod.parse_store_list(out2) if rc2 == 0 else []
+    rc3, out3, _ = ssh("batocera-store list-repositories 2>/dev/null", timeout=60)
+    repos = [ln.strip() for ln in out3.splitlines() if ln.strip()] if rc3 == 0 else []
+    return {"installed": installed, "available": available, "repositories": repos}
+
+
+class StoreActionIn(BaseModel):
+    action: str
+    package: str | None = None
+
+
+@app.post("/api/extras/store/action")
+def store_action(body: StoreActionIn):
+    action = body.action
+    if action not in ("install", "remove", "update", "refresh"):
+        raise HTTPException(400, "action must be install/remove/update/refresh")
+    pkg = (body.package or "").strip()
+    if action in ("install", "remove") and not extras_mod.valid_package_name(pkg):
+        raise HTTPException(400, "invalid package name")
+    cmd_map = {
+        "install": f"batocera-store install {pkg}",
+        "remove": f"batocera-store remove {pkg}",
+        "update": "batocera-store update",
+        "refresh": "batocera-store refresh",
+    }
+    rc, out, err = ssh(cmd_map[action], timeout=120 if action == "refresh" else 1200)
+    combined = (out + err).strip()
+    ok = rc == 0
+    store.add_extra(kind="pacman", name=pkg or "(all)", version="",
+                    detail=f"{action}: {combined[-600:]}", paths=[],
+                    status="ok" if ok else "failed")
+    if not ok:
+        raise HTTPException(502, f"batocera-store {action} failed: {combined[-400:]}")
+    return {"ok": True, "message": f"batocera-store {action} {pkg}".strip(),
+            "output_tail": combined[-800:]}
 
 
 # --------------------------------------------------------------- static
