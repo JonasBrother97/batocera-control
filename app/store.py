@@ -83,7 +83,10 @@ class Store:
             return
         sets = ", ".join(f"{k}=?" for k in cols)
         with _LOCK, self.conn:
-            self.conn.execute(f"UPDATE installs SET {sets} WHERE id=?", (*cols.values(), install_id))
+            self.conn.execute(
+                f"UPDATE installs SET {sets} WHERE id=?",  # nosec B608 - whitelisted columns
+                (*cols.values(), install_id),
+            )
 
     def get_install(self, install_id: int) -> dict | None:
         row = self.conn.execute("SELECT * FROM installs WHERE id=?", (install_id,)).fetchone()

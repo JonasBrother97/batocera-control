@@ -65,7 +65,7 @@ def _collect(el: ET.Element, shared: dict[str, dict]) -> list[dict]:
 
 
 def parse_features(xml_text: str) -> dict:
-    root = ET.fromstring(xml_text)
+    root = ET.fromstring(xml_text)  # nosec B314 - es_features.cfg from the box
     shared: dict[str, dict] = {}
     shared_el = root.find("sharedFeatures")
     if shared_el is not None:
@@ -128,7 +128,7 @@ def parse_features(xml_text: str) -> dict:
 
 def parse_systems_cfg(xml_text: str) -> dict[str, list[str]]:
     """es_systems.cfg -> {system: [emulator names]} (version-driven)."""
-    root = ET.fromstring(xml_text)
+    root = ET.fromstring(xml_text)  # nosec B314 - es_features.cfg from the box
     out: dict[str, list[str]] = {}
     for sys_el in root.iter("system"):
         name = (sys_el.findtext("name") or "").strip()
