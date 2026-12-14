@@ -2227,16 +2227,60 @@ def _lichii_parse_dirs(text: str) -> list[str]:
         if stripped.startswith("[") and stripped.endswith("]"):
             section = stripped[1:-1]
             continue
-        if section != "Paths" or "=" not in line:
+        if "=" not in line:
             continue
         key, value = line.split("=", 1)
-        m = re.fullmatch(r"gamedirs\\(\d+)\\path", key.strip())
+        key = key.strip()
+        m = None
+        if section == "UI":
+            m = re.fullmatch(r"Paths\\gamedirs\\(\d+)\\path", key)
+        elif section == "Paths":
+            m = re.fullmatch(r"gamedirs\\(\d+)\\path", key)
         if m:
             entries[int(m.group(1))] = value.strip().strip('"')
     return [entries[i] for i in sorted(entries) if entries[i]]
 
 
-def _lichii_set_dirs(text: str, user_dirs: list[str]) -> str:
+def _lichii_get_ui_bool(text: str, key: str, default: bool = False) -> bool:
+    section = ""
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            section = stripped[1:-1]
+            continue
+        if section == "UI" and "=" in line:
+            k, v = line.split("=", 1)
+            if k.strip() == key:
+                return v.strip().lower() == "true"
+    return default
+
+
+def _lichii_set_ui_key(lines: list[str], start: int, end: int, key: str, value: str) -> None:
+    for i in range(start + 1, end):
+        if lines[i].strip().startswith(key + "=") or lines[i].strip().startswith(key + "\\"):
+            if lines[i].strip().startswith(key + "="):
+                lines[i] = f"{key}={value}"
+                return
+    lines.insert(end, f"{key}={value}")
+
+
+def _lichii_section_bounds(lines: list[str], name: str) -> tuple[int, int] | None:
+    start = next((i for i, ln in enumerate(lines) if ln.strip() == f"[{name}]"), None)
+    if start is None:
+        return None
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].strip().startswith("[")),
+        len(lines),
+    )
+    return start, end
+
+
+def _lichii_set_dirs(
+    text: str,
+    user_dirs: list[str],
+    hide_backend_warning: bool | None = None,
+    force_x11: bool | None = None,
+) -> str:
     existing = _lichii_parse_dirs(text)
     builtins = [d for d in existing if d in _LICHII_BUILTIN_DIRS]
     for b in _LICHII_BUILTIN_DIRS:
@@ -2246,29 +2290,50 @@ def _lichii_set_dirs(text: str, user_dirs: list[str]) -> str:
     for d in builtins + user_dirs:
         if d not in all_dirs:
             all_dirs.append(d)
-    block = [f"gamedirs\\size={len(all_dirs)}"]
+    block = [f"Paths\\gamedirs\\size={len(all_dirs)}"]
     for idx, path in enumerate(all_dirs, 1):
         deep = "false" if path in _LICHII_BUILTIN_DIRS else "true"
         block += [
-            f"gamedirs\\{idx}\\path={path}",
-            f"gamedirs\\{idx}\\deep_scan\\default=true",
-            f"gamedirs\\{idx}\\deep_scan={deep}",
-            f"gamedirs\\{idx}\\expanded\\default=true",
-            f"gamedirs\\{idx}\\expanded=true",
+            f"Paths\\gamedirs\\{idx}\\path={path}",
+            f"Paths\\gamedirs\\{idx}\\deep_scan\\default=true",
+            f"Paths\\gamedirs\\{idx}\\deep_scan={deep}",
+            f"Paths\\gamedirs\\{idx}\\expanded\\default=true",
+            f"Paths\\gamedirs\\{idx}\\expanded=true",
         ]
     lines = (text or "").splitlines()
-    sec_start = next((i for i, ln in enumerate(lines) if ln.strip() == "[Paths]"), None)
-    if sec_start is None:
+    # remove old synthetic [Paths] gamedirs keys and empty section
+    bounds = _lichii_section_bounds(lines, "Paths")
+    if bounds:
+        s0, s1 = bounds
+        kept = [ln for ln in lines[s0 + 1 : s1] if not ln.strip().startswith("gamedirs\\")]
+        lines[s0 + 1 : s1] = kept
+        new_s1 = s0 + 1 + len(kept)
+        if not any(ln.strip() for ln in lines[s0 + 1 : new_s1]):
+            del lines[s0:new_s1]
+    # ensure [UI] section exists
+    bounds = _lichii_section_bounds(lines, "UI")
+    if bounds is None:
         if lines and lines[-1].strip():
             lines.append("")
-        lines.append("[Paths]")
-        sec_start = len(lines) - 1
-    sec_end = next(
-        (i for i in range(sec_start + 1, len(lines)) if lines[i].strip().startswith("[")),
-        len(lines),
-    )
-    keep = [ln for ln in lines[sec_start + 1 : sec_end] if not ln.strip().startswith("gamedirs\\")]
-    lines[sec_start + 1 : sec_end] = keep + block
+        lines.append("[UI]")
+        lines.append("")
+        bounds = _lichii_section_bounds(lines, "UI")
+    assert bounds is not None
+    s0, s1 = bounds
+    kept = [ln for ln in lines[s0 + 1 : s1] if not ln.strip().startswith("Paths\\gamedirs\\")]
+    lines[s0 + 1 : s1] = kept + block
+    bounds = _lichii_section_bounds(lines, "UI")
+    assert bounds is not None
+    s0, s1 = bounds
+    if hide_backend_warning is not None:
+        _lichii_set_ui_key(
+            lines, s0, s1, "gui_hide_backend_warning", "true" if hide_backend_warning else "false"
+        )
+    bounds = _lichii_section_bounds(lines, "UI")
+    assert bounds is not None
+    s0, s1 = bounds
+    if force_x11 is not None:
+        _lichii_set_ui_key(lines, s0, s1, "gui_force_x11", "true" if force_x11 else "false")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -2391,6 +2456,8 @@ def _lichii_payload(paths_map: dict[str, str]) -> dict:
         "skip_import_wizard": _remote_truth(
             f"test -f {_shell_quote(paths_map['state'] + '/fresh')} && echo YES"
         ),
+        "hide_backend_warning": _lichii_get_ui_bool(text, "gui_hide_backend_warning", False),
+        "force_x11": _lichii_get_ui_bool(text, "gui_force_x11", False),
     }
 
 
@@ -2404,6 +2471,8 @@ class LichiiFoldersIn(BaseModel):
     create_dirs: bool = True
     link_switch_files: bool = True
     skip_import_wizard: bool = False
+    hide_backend_warning: bool | None = None
+    force_x11: bool | None = None
 
 
 @app.get("/api/extras/lichii/config")
@@ -2463,7 +2532,12 @@ def lichii_config_set(body: LichiiFoldersIn):
     cfg_path = _lichii_active_config(paths_map)
     rc, out, _ = ssh(f"test -f {_shell_quote(cfg_path)} && cat {_shell_quote(cfg_path)}", timeout=30)
     text = out if rc == 0 else ""
-    new_text = _lichii_set_dirs(text, dirs)
+    new_text = _lichii_set_dirs(
+        text,
+        dirs,
+        hide_backend_warning=body.hide_backend_warning,
+        force_x11=body.force_x11,
+    )
     _write_remote_text(cfg_path, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.ini.new"))
     _write_lichii_system_entry()
     _event("extras", f"lichii folders updated: {', '.join(dirs) or 'none'}")
