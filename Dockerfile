@@ -41,8 +41,11 @@ ENV PYTHONUNBUFFERED=1 \
     HOME=/data \
     BATOCERA_CONTROL_DATA=/data \
     APP_VERSION=${APP_VERSION}
-RUN mkdir -p /data/staging /data/ssh /data/tmp && chown -R 10001:10001 /data /app
-USER 10001
+RUN addgroup -S -g 10001 app \
+    && adduser -S -D -H -u 10001 -h /data -s /sbin/nologin -G app app \
+    && mkdir -p /data/staging /data/ssh /data/tmp \
+    && chown -R 10001:10001 /data /app
+USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:8080/api/health || exit 1
 CMD ["python3", "-m", "uvicorn", "main:app", "--app-dir", "/app/app", "--host", "0.0.0.0", "--port", "8080"]
