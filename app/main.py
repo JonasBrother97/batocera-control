@@ -28,9 +28,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import conf as conf_mod
+from logging_setup import access_log, audit, log
 import extras as extras_mod
 import features as features_mod
 import parsers
+import logging_setup
 import paths
 import presets
 import psn_updates
@@ -141,6 +143,49 @@ def save_settings() -> None:
 
 
 load_settings()
+log.info("service starting", extra={"fields": {
+    "target": f"{conn.user}@{conn.host}:{conn.port}",
+    "auth": conn.auth,
+    "data": str(DATA_DIR),
+    "token": bool(TOKEN),
+    "settings": SETTINGS_FILE.exists(),
+}})
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    """Attach a request id, time the call and log one line per request."""
+    rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    token = logging_setup.request_id_var.set(rid)
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception:
+        elapsed = (time.perf_counter() - started) * 1000
+        access_log.exception("request failed", extra={"fields": {
+            "method": request.method, "path": request.url.path, "ms": round(elapsed, 1)}})
+        logging_setup.request_id_var.reset(token)
+        raise
+    elapsed = (time.perf_counter() - started) * 1000
+    fields = {
+        "method": request.method,
+        "path": request.url.path,
+        "status": response.status_code,
+        "ms": round(elapsed, 1),
+        "ip": request.client.host if request.client else "-",
+    }
+    if request.url.query:
+        fields["query"] = request.url.query[:200]
+    slow_ms = float(os.environ.get("LOG_SLOW_MS", "2000"))
+    if response.status_code >= 500:
+        access_log.error("request", extra={"fields": fields})
+    elif elapsed >= slow_ms:
+        access_log.warning("slow request", extra={"fields": fields})
+    else:
+        access_log.info("request", extra={"fields": fields})
+    response.headers["X-Request-ID"] = rid
+    logging_setup.request_id_var.reset(token)
+    return response
 
 
 @app.middleware("http")
@@ -152,11 +197,21 @@ async def token_guard(request: Request, call_next):
     return await call_next(request)
 
 
+def _event(kind: str, detail: str) -> None:
+    """Record a meaningful action in the ledger and in the app log."""
+    store.add_event(kind, detail)
+    audit(kind, detail=detail)
+
+
 def ssh(cmd: str, timeout: int = 120, password: bool = False) -> tuple[int, str, str]:
     use_pw = password or conn.auth == "password"
     try:
-        return ssh_exec.run(conn, cmd, timeout=timeout, password=use_pw)
+        rc, out, err = ssh_exec.run(conn, cmd, timeout=timeout, password=use_pw)
+        if rc != 0:
+            log.debug("ssh rc=%s cmd=%s err=%s", rc, cmd[:160], (err or out).strip()[:200])
+        return rc, out, err
     except Exception as exc:  # timeouts, DNS, etc.
+        log.warning("ssh failed: %s", exc, extra={"fields": {"cmd": cmd[:160]}})
         return 1, "", str(exc)
 
 
@@ -269,7 +324,7 @@ def install_key(body: InstallKeyIn):
         raise HTTPException(502, str(exc))
     conn.auth = "key"
     save_settings()
-    store.add_event("ssh-key", f"key installed on {conn.host}")
+    _event("ssh-key", f"key installed on {conn.host}")
     return {"ok": True, "message": msg}
 
 
@@ -608,7 +663,7 @@ def write_conf(cf: conf_mod.ConfFile, reason: str) -> str:
         tmp_local.unlink()
     except OSError:
         pass
-    store.add_event("config", f"{reason} (backup {backup})")
+    _event("config", f"{reason} (backup {backup})")
     global _conf_cache
     _conf_cache = (time.time(), cf)
     return backup
@@ -666,7 +721,7 @@ def rollback_config(body: RollbackIn):
         raise HTTPException(502, f"rollback falhou: {(err or out).strip()[-300:]}")
     global _conf_cache
     _conf_cache = None
-    store.add_event("config", f"rollback to {body.backup} (pre-rollback backup .bak.{suffix})")
+    _event("config", f"rollback to {body.backup} (pre-rollback backup .bak.{suffix})")
     return {"ok": True, "message": f"restored from {body.backup}; pre-rollback backup .bak.{suffix}"}
 
 
@@ -720,7 +775,7 @@ def power(body: dict):
         ssh_exec.run(conn, cmd, timeout=15, password=conn.auth == "password")
     except Exception:
         pass
-    store.add_event("power", action)
+    _event("power", action)
     return {"ok": True, "message": f"{action} triggered"}
 
 
@@ -1089,7 +1144,7 @@ def _psn_download_all_worker(job_id: str, targets: list[dict]) -> None:
         job["done"] += 1
     job["state"] = "done"
     job["current"] = ""
-    store.add_event("psn-download-all", f"{job['done']} PS3 game(s) processed")
+    _event("psn-download-all", f"{job['done']} PS3 game(s) processed")
 
 
 @app.post("/api/ps3/updates/download-all")
@@ -1163,7 +1218,7 @@ def ps3_updates_download(body: PsnDownloadIn):
     except Exception as e:
         analysis["smb_saved"] = None
         analysis["smb_error"] = str(e)[:240]
-    store.add_event("psn-download",
+    _event("psn-download",
                     f"{tid} v{pkg['version']} -> {basename} (smb: {analysis['smb_saved']})")
     return analysis
 
@@ -1442,7 +1497,7 @@ def _batch_worker(job_id: str, platform: str, files: list[dict], source: str = "
         job["done"] += 1
     job["state"] = "done"
     job["current"] = ""
-    store.add_event("install-batch", f"{platform}: {job['done']} file(s) processed")
+    _event("install-batch", f"{platform}: {job['done']} file(s) processed")
 
 
 class BatchIn(BaseModel):
@@ -1789,7 +1844,7 @@ echo INSTALL_DONE
         kind="recipe", name="clonehero", version=recipe["version"], sha256=actual_sha1,
         detail=f"sha1={actual_sha1} libs_ok={libs_ok} launcher={launcher or 'hidden'}",
         paths=paths, status="installed")
-    store.add_event("extras", f"clonehero installed (#{extra_id})")
+    _event("extras", f"clonehero installed (#{extra_id})")
     where = ("In EmulationStation: Start > Game Settings > Refresh gamelists, then open Ports."
              if launcher else "No launcher created, so it stays hidden from EmulationStation.")
     return {"ok": True, "id": extra_id, "sha1": actual_sha1, "libs_ok": libs_ok,
@@ -1825,7 +1880,7 @@ def clonehero_uninstall(body: CloneUninstallIn):
         raise HTTPException(502, f"uninstall failed: {(err or out).strip()[-300:]}")
     if latest:
         store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
-    store.add_event("extras", f"clonehero uninstalled (purge_data={body.purge_data})")
+    _event("extras", f"clonehero uninstalled (purge_data={body.purge_data})")
     return {"ok": True, "removed": allowed}
 
 
@@ -1874,7 +1929,7 @@ echo SONGS_DONE
     store.add_extra(kind="config", name="clonehero-songs", version=now,
                     detail=f"previous={prev} copied={copied}",
                     paths=[now, link], status="ok")
-    store.add_event("extras", f"clonehero songs -> {now}")
+    _event("extras", f"clonehero songs -> {now}")
     return {"ok": True, "path": now, "previous": prev, "copied_existing": copied,
             "output_tail": combined[-600:]}
 
@@ -2048,7 +2103,7 @@ echo INSTALL_DONE
     extra_id = store.add_extra(kind="appimage", name=slug, version="", sha256=sha,
                                detail=f"source={source}", paths=[dest, launcher],
                                status="installed")
-    store.add_event("extras", f"appimage {slug} installed (#{extra_id})")
+    _event("extras", f"appimage {slug} installed (#{extra_id})")
     return {"ok": True, "id": extra_id, "slug": slug, "dest": dest, "launcher": launcher,
             "message": "Installed as a Port — refresh gamelists in EmulationStation "
                        "(Start > Game Settings > Refresh gamelists)."}
@@ -2192,7 +2247,7 @@ def preset_config_set(body: PresetConfigIn):
         launcher_now = _write_launcher(
             presets.launcher_path(slug, cfg, _launcher_name(slug)), binary, cfg,
             previous=prev_launcher)
-    store.add_event("extras", f"preset {slug} config: dir={cfg['dir']} "
+    _event("extras", f"preset {slug} config: dir={cfg['dir']} "
                               f"launcher={cfg['launcher_mode']}")
     cfg["binary"] = binary
     cfg["launcher_effective"] = launcher_now
@@ -2229,7 +2284,7 @@ echo INSTALL_DONE
         kind="appimage", name=slug, version=preset["version"], sha256=preset["sha256"],
         detail=f"preset source={preset['url']} launcher={launcher or 'hidden'}",
         paths=paths_used, status="installed")
-    store.add_event("extras", f"preset {slug} installed (#{extra_id})")
+    _event("extras", f"preset {slug} installed (#{extra_id})")
     hint = ("refresh gamelists in EmulationStation (Start > Game Settings > Refresh gamelists)"
             if launcher else "it stays hidden from EmulationStation (no launcher)")
     return {"ok": True, "id": extra_id, "slug": slug, "dest": dest, "launcher": launcher,
@@ -2262,7 +2317,7 @@ def appimage_uninstall(body: AppImageUninstallIn):
     if rc != 0 or "REMOVED" not in out:
         raise HTTPException(502, f"uninstall failed: {(err or out).strip()[-300:]}")
     store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
-    store.add_event("extras", f"appimage {slug} uninstalled")
+    _event("extras", f"appimage {slug} uninstalled")
     return {"ok": True, "removed": allowed}
 
 
@@ -2315,7 +2370,7 @@ echo UPDATE_DONE
                                sha256=asset.get("sha256") or "",
                                detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak})",
                                paths=[dest, launcher, bak], status="installed")
-    store.add_event("extras", f"preset {slug} updated {old_version} -> {latest.get('tag')}")
+    _event("extras", f"preset {slug} updated {old_version} -> {latest.get('tag')}")
     return {"ok": True, "updated": True, "id": extra_id, "from": old_version,
             "to": latest.get("tag"),
             "message": f"Updated {slug}: {old_version} -> {latest.get('tag')} (previous kept as .bak)"}
@@ -2371,7 +2426,7 @@ echo UPDATE_DONE
         detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak_dir})",
         paths=[install_dir] + ([launcher] if launcher else []) + [bak_dir],
         status="installed")
-    store.add_event("extras", f"clonehero updated {old_version} -> {latest.get('tag')}")
+    _event("extras", f"clonehero updated {old_version} -> {latest.get('tag')}")
     return {"ok": True, "updated": True, "id": extra_id, "from": old_version,
             "to": latest.get("tag"),
             "message": f"Clone Hero updated: {old_version} -> {latest.get('tag')} "

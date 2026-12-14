@@ -427,5 +427,38 @@ class TestPresets(unittest.TestCase):
         self.assertEqual(cfg["env"], "A=1")
 
 
+class TestLogging(unittest.TestCase):
+    def test_redact_secrets(self):
+        import logging_setup as ls
+        self.assertNotIn("hunter2", ls.redact("wifi.key=hunter2"))
+        self.assertNotIn("abc123", ls.redact('{"token": "abc123"}'))
+        self.assertNotIn("s3cr3t", ls.redact("--password s3cr3t"))
+        self.assertIn("***", ls.redact("global.retroachievements.password=abc"))
+
+    def test_json_formatter_has_fields(self):
+        import logging, logging_setup as ls
+        rec = logging.LogRecord("batocera.access", logging.INFO, __file__, 1,
+                                "request", None, None)
+        rec.fields = {"status": 200, "path": "/api/health"}
+        ls.request_id_var.set("abc123")
+        out = ls.JsonFormatter().format(rec)
+        import json as _json
+        data = _json.loads(out)
+        self.assertEqual(data["msg"], "request")
+        self.assertEqual(data["status"], 200)
+        self.assertEqual(data["req"], "abc123")
+        ls.request_id_var.set("-")
+
+    def test_text_formatter_request_id(self):
+        import logging, logging_setup as ls
+        rec = logging.LogRecord("batocera.access", logging.INFO, __file__, 1, "request", None, None)
+        rec.fields = {"ms": 1.5}
+        ls.request_id_var.set("deadbeefcafe")
+        out = ls.TextFormatter().format(rec)
+        self.assertIn("req=deadbeef", out)
+        self.assertIn("ms=1.5", out)
+        ls.request_id_var.set("-")
+
+
 if __name__ == "__main__":
     unittest.main()

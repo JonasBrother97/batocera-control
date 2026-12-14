@@ -54,6 +54,32 @@ pra caixa via SCP — em arquivo grande são duas transferências na LAN
 - O `batocera.conf` guarda senha/token do RetroAchievements em texto puro:
   a app nunca devolve esses valores à UI nem grava o conf bruto localmente.
 
+## Logs
+
+- **Padrão**: uma linha por requisição no **stdout**, em texto, com request id,
+  método, rota, status, duração e IP. Nada de log de framework duplicado.
+- **`LOG_FORMAT=json`**: mesma informação em JSON, uma linha por evento
+  (`ts, level, logger, msg, req, ...campos`), pronto para Loki/Vector/CloudWatch.
+- **`LOG_LEVEL`**: `debug|info|warning|error` (debug inclui cada comando SSH e o
+  motivo de falhas).
+- **`LOG_FILE=/data/app.log`**: opcional; grava também em arquivo rotativo
+  (5 MB × 3), útil quando roda fora de container/systemd com journald.
+- **`LOG_SLOW_MS=2000`**: requisições acima disso viram `slow request` em WARNING;
+  `5xx` sempre em ERROR com stack trace.
+- **Auditoria**: ações de negócio (config aplicada, instalação, rollback, power,
+  preset, updates PSN) vão para o log (`logger=batocera.audit`) **e** para o
+  ledger em SQLite que a aba Histórico mostra.
+- **Segredos são redigidos** antes de escrever: `password`, `token`, `secret`,
+  `*key=...`, `--password ...` e chaves SSH aparecem como `***`.
+
+Exemplo (texto):
+
+```
+2026-12-14T11:20:33-0300 INFO    batocera.access        req=ba9c9d8c request method=GET path=/api/system/info status=200 ms=81.2 ip=192.168.0.50
+2026-12-14T11:20:35-0300 WARN    batocera.access        slow request method=POST path=/api/config/apply status=200 ms=1310.3 ip=192.168.0.50
+2026-12-14T11:20:35-0300 INFO    batocera.audit         config detail=resolution (backup batocera.conf.bak.20261214-112035.aa11bb)
+```
+
 ## Portabilidade (roda em qualquer setup)
 
 Nada assume o homelab: tudo que toca o Batocera passa por caminhos

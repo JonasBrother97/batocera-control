@@ -12,6 +12,11 @@ services:
       BATOCERA_USER: "root"
       # Opcional: defina um token forte antes de expor além da LAN.
       CONTROL_TOKEN: "${CONTROL_TOKEN:-}"
+      # logging: text (human) or json (collectors); optional rotating file
+      LOG_LEVEL: "${LOG_LEVEL:-info}"
+      LOG_FORMAT: "${LOG_FORMAT:-text}"
+      LOG_SLOW_MS: "${LOG_SLOW_MS:-2000}"
+      # LOG_FILE: "/data/app.log"
     volumes:
       - ./data:/data
     security_opt:
