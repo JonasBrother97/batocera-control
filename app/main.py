@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import threading
+import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
@@ -2383,7 +2384,7 @@ def lichii_config_set(body: LichiiFoldersIn):
     rc, out, _ = ssh(f"test -f {_shell_quote(cfg_path)} && cat {_shell_quote(cfg_path)}", timeout=30)
     text = out if rc == 0 else ""
     new_text = _lichii_set_dirs(text, dirs)
-    _write_remote_text(cfg_path, new_text, "/tmp/lichii-qt-config.ini.new")
+    _write_remote_text(cfg_path, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.ini.new"))
     _event("extras", f"lichii folders updated: {', '.join(dirs) or 'none'}")
     payload = _lichii_payload(paths_map)
     return {"ok": True, "message": "Lichii folders saved", **payload}
