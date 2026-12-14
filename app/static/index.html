@@ -556,7 +556,7 @@ pt:{
   "err.network":"falha de rede no upload","ex.install":"Instalar","ex.uninstall":"Desinstalar","ex.remove":"Remover","ex.refresh":"Atualizar lista","ex.updateAll":"Atualizar todos os instalados","ex.working":"trabalhando… (pode levar minutos)","ex.installed":"Instalado","ex.notInstalled":"Não instalado","ex.cloneNote":"Build Linux oficial instalada como Port (receita da wiki): baixa na caixa, extrai em roms/ports/CloneHero, músicas em /userdata/system/.clonehero/Songs/. A primeira abertura pede mouse/teclado pro setup do controle.","ex.urlOverride":"URL de download (vazio = URL oficial da receita)","ex.purgeData":"apagar também músicas/config (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filtrar pacotes…","ex.installedPkgs":"Pacotes instalados","ex.availablePkgs":"Pacotes disponíveis","ex.verify":"Reverificar extras (após atualizar o Batocera)","ex.showing":"mostrando {a} de {b} — refine o filtro","ex.update":"Atualizar","ex.updateAvailable":"Atualização disponível","ex.presetTitle":"Presets (receitas próprias)","ex.presetNote":"AppImages curados instalados pelo manager em /userdata com launcher em Ports — sem repos de terceiros, sobrevivem a updates do Batocera. Downloads rodam na caixa com verificação SHA-256.","ex.songsPath":"Pasta das músicas","ex.songsApply":"Aplicar local das músicas","ex.songsLocal":"Na caixa (local)","ex.songsTalos":"Share do Talos (roms/ports)","ex.songsCurrent":"Atual:","ex.songsMoved":"músicas existentes movidas","ex.appTitle":"Instalar um AppImage (receita própria)","ex.appNote":"Instalação do manager: o AppImage vai pra /userdata/system/<name>/appimages/ com launcher em Ports — sem repos de terceiros, sobrevive a updates do Batocera. Download roda na caixa, ou envie o arquivo aqui.","ex.appName":"Nome do app","ex.appUrl":"URL do AppImage (https)","ex.appFile":"…ou envie um arquivo .AppImage","ex.officialOnly":"Só repositórios oficiais — este manager nunca adiciona repos de terceiros (ex.: BUA), cujos apps podem se perder em updates maiores do Batocera. Receitas próprias (Clone Hero, AppImage) são o caminho persistente."
 }};
 let LANG=localStorage.getItem('bcLang')||'en';
-const t=(k,vars={})=>{let s=(I18N[LANG]&&I18N[LANG][k])||I18N.en[k]||k;for(const[key,val]of Object.entries(vars))s=s.split('{'+key+'}').join(val);return s;};
+const t=(k,vars={})=>{let s=(I18N[LANG]||I18N[LANG.split('-')[0]]||{})[k]||I18N.en[k]||k;for(const[key,val]of Object.entries(vars))s=s.split('{'+key+'}').join(val);return s;};
 function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n);});
@@ -1116,7 +1116,7 @@ function renderPresets(all){
     </td></tr>`:'';
   $('#presetList').innerHTML=all.length?'<table>'+all.map(p=>{
     const isClone=p.slug==='clonehero';
-    const desc=(p.description&&p.description[LANG])||(p.description&&p.description.en)||'';
+    const desc=(p.description&&p.description[LANG.split('-')[0]])||(p.description&&p.description.en)||'';
     const size=p.size?` · ${fmtSize(p.size)}`:'';
     const gear=isClone?`<button class="btn secondary" style="margin:0 6px 0 0;padding:6px 10px" data-clone-gear="1" title="${esc(t('ex.songsPath'))}" ${dis}>⚙</button>`:'';
     const upd=p.update_available?`<button class="btn" style="margin:0 6px 0 0;padding:6px 14px" data-preset-update="${esc(p.slug)}" ${dis}>${esc(t('ex.update'))}</button>`:'';
