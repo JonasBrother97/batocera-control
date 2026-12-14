@@ -18,8 +18,8 @@ import json
 import os
 import re
 import shutil
-import threading
 import tempfile
+import threading
 import time
 import uuid
 import xml.etree.ElementTree as ET
