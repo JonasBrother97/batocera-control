@@ -197,6 +197,34 @@ jobs:
           exit-code: '1'
           format: json
           output: trivy.json
+      - name: List Trivy findings in the summary
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          python3 - <<'PYTRIVY'
+          import json, os
+          from pathlib import Path
+          path = Path('trivy.json')
+          if not path.is_file():
+              raise SystemExit(0)
+          data = json.loads(path.read_text())
+          rows = []
+          for result in data.get('Results', []):
+              for v in result.get('Vulnerabilities', []):
+                  if v.get('Severity') in ('HIGH', 'CRITICAL'):
+                      rows.append((v.get('Severity'), v.get('VulnerabilityID'),
+                                   v.get('PkgName'), v.get('InstalledVersion'),
+                                   v.get('FixedVersion') or 'no fix'))
+          lines = ['## Trivy findings (HIGH/CRITICAL)\n\n']
+          if not rows:
+              lines.append('No HIGH/CRITICAL vulnerabilities.\n')
+          for sev, vid, pkg, inst, fixed in sorted(rows, key=lambda r: (r[2], r[1])):
+              lines.append(f'- **{sev}** {vid} · {pkg} {inst} → {fixed}\n')
+          text = ''.join(lines)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
+              out.write(text)
+          print(text)
+          PYTRIVY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v5
         if: ${{ !cancelled() }}
         with:
