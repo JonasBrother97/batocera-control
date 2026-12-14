@@ -29,6 +29,7 @@ from pydantic import BaseModel
 
 import conf as conf_mod
 import extras as extras_mod
+import features as features_mod
 import parsers
 import psn_updates
 import smb as smb_mod
@@ -253,6 +254,104 @@ def system_info():
 
 
 _AUDIO_RE = re.compile(r"^\s*(.*?)\s*$")
+
+
+_features_cache: tuple[str, dict] | None = None
+
+
+def _features_schema() -> dict | None:
+    """Parse the box's own es_features.cfg (cached until the file changes)."""
+    global _features_cache
+    rc, stamp, _ = ssh("stat -c '%Y-%s' /usr/share/emulationstation/es_features.cfg 2>/dev/null",
+                       timeout=20)
+    if rc != 0 or not stamp.strip():
+        return None
+    key = stamp.strip()
+    if _features_cache and _features_cache[0] == key:
+        return _features_cache[1]
+    rc2, out, _ = ssh("base64 -w0 /usr/share/emulationstation/es_features.cfg 2>/dev/null",
+                      timeout=120)
+    if rc2 != 0 or not out.strip():
+        return None
+    try:
+        xml_text = base64.b64decode(out.strip()).decode("utf-8", "replace")
+        schema = features_mod.parse_features(xml_text)
+        rc3, sys_out, _ = ssh(
+            "base64 -w0 /usr/share/emulationstation/es_systems.cfg 2>/dev/null", timeout=120)
+        if rc3 == 0 and sys_out.strip():
+            schema["system_emulators"] = features_mod.parse_systems_cfg(
+                base64.b64decode(sys_out.strip()).decode("utf-8", "replace"))
+        else:
+            schema["system_emulators"] = {}
+    except Exception:
+        return None
+    _features_cache = (key, schema)
+    return schema
+
+
+def _dynamic_options(preset: str) -> list[dict]:
+    """Options that must come from the box, not from es_features.cfg."""
+    if preset == "videomodes":
+        try:
+            outs = _parse_wlr_randr(ssh_or_404(
+                f"{ssh_exec.LABWC_ENV} wlr-randr 2>&1 | head -80", timeout=30))
+            seen, opts = set(), []
+            for o in outs:
+                for m in o["modes"]:
+                    if m["mode"] in seen:
+                        continue
+                    seen.add(m["mode"])
+                    opts.append({"label": m["mode"], "value": m["mode"]})
+            return opts
+        except Exception:
+            return []
+    if preset == "shaderset":
+        rc, out, _ = ssh("ls -1 /usr/share/batocera/shaders 2>/dev/null", timeout=20)
+        if rc != 0:
+            return []
+        return [{"label": "None", "value": "none"}] + [
+            {"label": n.strip(), "value": n.strip()} for n in out.splitlines() if n.strip()]
+    if preset == "bezel":
+        rc, out, _ = ssh("ls -1 /userdata/decorations 2>/dev/null", timeout=20)
+        names = [n.strip() for n in out.splitlines() if n.strip()] if rc == 0 else []
+        return [{"label": "Default", "value": "default"}] + [
+            {"label": n, "value": n} for n in names if n.lower() not in ("readme.txt",)]
+    if preset == "image":
+        return []
+    return []
+
+
+@app.get("/api/config/schema")
+def config_schema(system: str = ""):
+    schema = _features_schema()
+    cf = fetch_conf()
+    current = {k: v["value"] for k, v in cf.public_view().items() if not v["secret"]}
+    if schema is None:  # old/odd build: derive from what the conf already has
+        prefix = f"{system}." if system else "global."
+        keys = [k for k in current if k.startswith(prefix)]
+        feats = features_mod.fallback_schema(keys)
+        return {"source": "conf-fallback", "system": system,
+                "features": [{"prefix": prefix, **f} for f in feats], "dynamic": {}}
+
+    feats = schema["global"] if not system else features_mod.for_system(
+        schema, system, schema.get("system_emulators", {}).get(system, []))
+    prefix = "" if not system else f"{system}."
+    out, dynamic = [], {}
+    for f in feats:
+        if f.get("requires") and f["requires"] not in current:
+            continue
+        item = dict(f)
+        if f["preset"] in ("videomodes", "shaderset", "bezel"):
+            if f["preset"] not in dynamic:
+                dynamic[f["preset"]] = _dynamic_options(f["preset"])
+            item["choices"] = dynamic[f["preset"]] + item.get("choices", [])
+        conf_key = ("global." if not system else prefix) + f["key"]
+        item["conf_key"] = conf_key
+        item["current"] = current.get(conf_key, "")
+        out.append(item)
+    out.sort(key=lambda f: (f.get("group") or f.get("submenu") or "", f["label"].lower()))
+    return {"source": "es_features", "system": system, "features": out,
+            "dynamic": dynamic, "emulators": schema.get("emulators", [])[:80]}
 
 
 @app.get("/api/audio")

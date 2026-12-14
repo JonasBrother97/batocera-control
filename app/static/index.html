@@ -222,6 +222,12 @@
   .upd-actions .btn{flex:1;min-width:220px;margin:0}
 
   /* ---- dialogs ---- */
+  .cfgroup{border:1px solid var(--hair);border-radius:var(--r-card);padding:12px 14px;margin-bottom:8px;background:var(--ink-850)}
+  .cfgroup>summary{cursor:pointer;font-size:12.5px;color:var(--txt-2);font-weight:500;list-style:none}
+  .cfgroup>summary::-webkit-details-marker{display:none}
+  .cfgroup>summary::before{content:"›";display:inline-block;width:12px;color:var(--txt-3);transition:transform var(--dur) var(--ease)}
+  .cfgroup[open]>summary::before{transform:rotate(90deg)}
+  .cfgroup[open]>summary{margin-bottom:10px}
   dialog{background:var(--ink-900);color:var(--txt);border:1px solid var(--hair-strong);
     border-radius:var(--r-panel);padding:20px;max-width:560px;width:92%}
   dialog::backdrop{background:rgba(6,8,10,.72)}
@@ -304,30 +310,28 @@
   <!-- CONFIG -->
   <section class="tab" id="tab-config">
     <div class="card">
-      <h2><span data-i18n="cfg.title">Configuration</span> (<code>batocera.conf</code>)</h2>
-      <p class="dim" data-i18n="cfg.help">Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.</p>
-      <label data-i18n="cfg.filter">Filter settings…</label>
-      <input id="cfgFilter" style="margin-bottom:10px" data-i18n-ph="cfg.filter">
-      <div id="cfgCommon"></div>
-      <h3 data-i18n="cfg.perSystem">Per-system override</h3>
-      <div class="row">
-        <div><label data-i18n="cfg.system">System</label><select id="ovSystem"></select></div>
+      <h2><span data-i18n="cfg.title">Configuration</span></h2>
+      <p class="dim" data-i18n="cfg.help2">Every option below comes from this Batocera version's own menu definition (es_features.cfg). Secrets are shown redacted; each save creates a dated backup on the box.</p>
+
+      <div class="row" style="align-items:end">
+        <div><label data-i18n="cfg.scope">Scope</label>
+          <select id="cfgScope"><option value="" data-i18n="cfg.scopeGlobal">Global</option><option value="__sys" data-i18n="cfg.scopeSystem">Per system</option></select></div>
+        <div id="cfgSysWrap" style="display:none"><label data-i18n="cfg.system">System</label><select id="cfgSystem"></select></div>
+        <div style="flex:2"><label data-i18n="cfg.filter2">Filter options</label><input id="cfgFilter" data-i18n-ph="cfg.filter2"></div>
       </div>
-      <div id="ovCurrent" style="margin-top:8px"></div>
-      <div class="row">
-        <div><label data-i18n="cfg.addOption">Add / change option</label><input id="ovKey" list="ovOptions" placeholder="core, emulator, ratio, rewind…"></div>
-        <div><label data-i18n="common.value">Value</label><input id="ovVal" list="ovValues" placeholder="e.g. snes9x_next / 16/9 / 1"></div>
-      </div>
-      <datalist id="ovOptions"></datalist>
-      <datalist id="ovValues"></datalist>
-      <h3 data-i18n="cfg.anyKey">Arbitrary key (allowlist)</h3>
-      <div class="row">
-        <div><label data-i18n="cfg.key">Key</label><input id="anyKey" placeholder="global.shaderset"></div>
-        <div><label data-i18n="cfg.valueRemove">Value (empty = remove)</label><input id="anyVal" placeholder="none"></div>
-      </div>
+
+      <div id="cfgGroups" style="margin-top:12px"></div>
+
       <button class="btn" id="btnCfgSave" disabled data-i18n="cfg.save">Save changes</button>
       <div id="cfgDiff"></div>
-      <details style="margin-top:14px"><summary class="dim" data-i18n="cfg.allKeys">View all active keys (redacted)</summary><pre id="cfgRaw"></pre></details>
+
+      <details style="margin-top:14px"><summary class="dim" data-i18n="cfg.advanced">Advanced: arbitrary key (allowlist)</summary>
+        <div class="row" style="margin-top:8px">
+          <div><label data-i18n="cfg.key">Key</label><input id="anyKey" placeholder="global.shaderset"></div>
+          <div><label data-i18n="cfg.valueRemove">Value (empty = remove)</label><input id="anyVal" placeholder="none"></div>
+        </div>
+      </details>
+      <details style="margin-top:10px"><summary class="dim" data-i18n="cfg.allKeys">View all active keys (redacted)</summary><pre id="cfgRaw"></pre></details>
     </div>
     <div class="card">
       <h2 data-i18n="cfg.backups">batocera.conf backups</h2>
@@ -542,7 +546,7 @@ en:{
   "res.confirm":"Write {body} to batocera.conf (automatic backup first)? If the TV goes black, revert under Configuration → Backups.",
   "audio.title":"Audio","audio.device":"Device","audio.volume":"Startup volume (0-100, applied at boot)","audio.apply":"Apply audio","audio.applied":"Audio applied: ","audio.invalidVol":"Enter a volume between 0 and 100","audio.liveOk":"live volume applied","audio.liveFail":"saved for next boot (live set failed)",
   "logs.title":"Logs","logs.file":"File","logs.read":"Read log",
-  "cfg.title":"Configuration","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
+  "cfg.title":"Configuration","cfg.scope":"Scope","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Per system","cfg.filter2":"Filter options","cfg.auto":"Auto","cfg.general":"General","cfg.noneFound":"No options for this scope","cfg.setForThisGame":"set for this game","cfg.advanced":"Advanced: arbitrary key (allowlist)","cfg.help2":"Every option below comes from this Batocera version's own menu definition (es_features.cfg). Secrets are shown redacted; each save creates a dated backup on the box.","cfg.filter":"Filter settings…","cfg.help":"Secret keys (passwords/tokens) are shown redacted and cannot be edited here. Every save creates a dated backup on the box first. Precedence: global → system → game.",
   "cfg.perSystem":"Per-system override","cfg.addOption":"Add / change option","cfg.noOverrides":"No per-system overrides set for this system yet","cfg.system":"System","cfg.option":"Option","cfg.anyKey":"Arbitrary key (allowlist)","cfg.key":"Key","cfg.valueRemove":"Value (empty = remove)",
   "cfg.save":"Save changes","cfg.allKeys":"View all active keys (redacted)","cfg.backups":"batocera.conf backups","cfg.none":"no backups yet (created on every save)",
   "cfg.restore":"Restore","cfg.confirmRestore":"Restore {path}? The current file becomes a new backup first.","cfg.applied":"Applied. Backup: ","cfg.noEffective":"No effective changes.","cfg.nothing":"Nothing changed.",
@@ -590,7 +594,7 @@ pt:{
   "res.confirm":"Gravar {body} no batocera.conf (com backup automático antes)? Se a TV ficar sem imagem, reverta em Configuração → Backups.",
   "audio.title":"Áudio","audio.device":"Dispositivo","audio.volume":"Volume ao iniciar (0-100, aplicado no boot)","audio.apply":"Aplicar áudio","audio.applied":"Áudio aplicado: ","audio.invalidVol":"Informe um volume entre 0 e 100","audio.liveOk":"volume aplicado na hora","audio.liveFail":"salvo pro próximo boot (aplicar ao vivo falhou)",
   "logs.title":"Logs","logs.file":"Arquivo","logs.read":"Ler log",
-  "cfg.title":"Configuração","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
+  "cfg.title":"Configuração","cfg.scope":"Escopo","cfg.scopeGlobal":"Global","cfg.scopeSystem":"Por sistema","cfg.filter2":"Filtrar opções","cfg.auto":"Auto","cfg.general":"Geral","cfg.noneFound":"Nenhuma opção para este escopo","cfg.setForThisGame":"set for this game","cfg.advanced":"Avançado: chave arbitrária (allowlist)","cfg.setForThisGame":"definidas neste jogo","cfg.help2":"Todas as opções abaixo vêm da definição de menu da própria versão do Batocera (es_features.cfg). Segredos aparecem redigidos; cada gravação cria um backup datado na caixa.","cfg.filter":"Filtrar configurações…","cfg.help":"Chaves secretas (senhas/tokens) são exibidas redigidas e não podem ser editadas por aqui. Toda gravação cria antes um backup datado na caixa. Precedência: global → sistema → jogo.",
   "cfg.perSystem":"Override por sistema","cfg.addOption":"Adicionar / mudar opção","cfg.noOverrides":"Nenhuma configuração por sistema definida ainda","cfg.system":"Sistema","cfg.option":"Opção","cfg.anyKey":"Chave arbitrária (allowlist)","cfg.key":"Chave","cfg.valueRemove":"Valor (vazio = remover)",
   "cfg.save":"Salvar alterações","cfg.allKeys":"Ver todas as chaves ativas (redigidas)","cfg.backups":"Backups do batocera.conf","cfg.none":"nenhum backup ainda (criados a cada gravação)",
   "cfg.restore":"Restaurar","cfg.confirmRestore":"Restaurar {path}? O atual vira um novo backup antes.","cfg.applied":"Aplicado. Backup: ","cfg.noEffective":"Sem mudanças efetivas.","cfg.nothing":"Nada alterado.",
@@ -787,51 +791,83 @@ $('#btnLog').onclick=async()=>{try{const r=await api(`/api/logs/${$('#logSel').v
   const p=$('#logOut');p.style.display='block';p.textContent=r.log;}catch(e){toast(e.message,'err');}};
 
 // config
-const COMMON=[
-  ['system.language','cfg.k.language','text'],['system.timezone','cfg.k.timezone','text'],
-  ['global.ratio','cfg.k.ratio','text'],['global.integerscale','cfg.k.integer','bool'],
-  ['global.smooth','cfg.k.smooth','bool'],['global.rewind','cfg.k.rewind','bool'],
-  ['global.autosave','cfg.k.autosave','bool'],['global.shaderset','cfg.k.shaderset','text'],
-  ['global.bezel','cfg.k.bezel','text'],['global.hud','cfg.k.hud','text'],
-  ['global.retroachievements','cfg.k.ra','bool'],['display.hdr','cfg.k.hdr','bool'],
-  ['display.vrr','cfg.k.vrr','bool'],['updates.enabled','cfg.k.updates','bool'],
-  ['updates.type','cfg.k.channel','text'],['controllers.bluetooth.enabled','cfg.k.bluetooth','bool'],
-  ['audio.bgmusic','cfg.k.bgmusic','bool'],['splash.screen.enabled','cfg.k.splash','bool'],
-];
 let cfgValues={};
-const OV_OPTIONS=['core','emulator','ratio','videomode','shaderset','bezel','integerscale','smooth','rewind','autosave','incrementalsavestates','hud','netplay'];
-const OV_VALUE_SUGGESTIONS={ratio:['auto','16/9','4/3','3/2','16/10','21/9'],shaderset:['none','default','scanlines','zfast','retro','enhanced','flatten-glow','curvature'],hud:['none','perf','game','custom'],integerscale:['1','0'],smooth:['1','0'],rewind:['1','0'],autosave:['1','0'],incrementalsavestates:['1','0'],bezel:['default','none'],netplay:['1','0']};
-function renderOvCurrent(){
-  const sys=$('#ovSystem').value;
-  $('#ovOptions').innerHTML=OV_OPTIONS.map(o=>`<option value="${o}">`).join('');
-  const entries=Object.entries(cfgValues).filter(([k,v])=>k.startsWith(sys+'.')&&!v.secret);
-  $('#ovCurrent').innerHTML=entries.length?'<div class="grid">'+entries.map(([k,v])=>{
-    const opt=k.slice(sys.length+1);
-    return `<div class="cfgField" data-search="${esc((opt+' '+k).toLowerCase())}"><label>${esc(opt)} <span class="dim">${esc(k)}</span></label><input data-ov="${esc(k)}" value="${esc(v.value)}"></div>`;
-  }).join('')+'</div>':'<span class="dim">'+esc(t('cfg.noOverrides'))+'</span>';
+document.addEventListener('DOMContentLoaded',()=>{});
+
+let cfgSchemaCache={};
+let cfgSchema=null;
+function cfgScopeKey(){
+  const scope=$('#cfgScope').value;
+  return scope==='__sys'?($('#cfgSystem').value||''):'';
+}
+function cfgControl(f){
+  const cur=f.current??'';
+  const opts=f.choices||[];
+  const mk=(list,extraAuto)=>{
+    const opts=[...(list||[])];
+    if(cur!==''&&!opts.some(o=>String(o.value)===String(cur)))opts.unshift({label:cur,value:cur});
+    return `<select data-cfg="${esc(f.conf_key)}">${extraAuto?`<option value="" ${cur===''?'selected':''}>${esc(t('cfg.auto'))}</option>`:''}${opts.map(o=>`<option value="${esc(o.value)}" ${String(cur)===String(o.value)?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`;
+  };
+  if(f.preset==='switchauto')return mk([{label:t('cfg.on'),value:'1'},{label:t('cfg.off'),value:'0'}],true);
+  if(f.preset==='switchon')return mk([{label:t('cfg.on'),value:'1'},{label:t('cfg.off'),value:'0'}],true);
+  if((f.preset==='slider'||f.preset==='sliderauto')&&f.preset_params){
+    const [min,max,step,unit]=f.preset_params.split(' ');
+    return `<div style="display:flex;gap:8px;align-items:center">
+      <input type="range" data-cfg="${esc(f.conf_key)}" min="${esc(min)}" max="${esc(max)}" step="${esc(step||1)}" data-init="${esc(cur||min)}" value="${esc(cur||min)}" style="flex:1">
+      <span class="dim mono" style="min-width:52px;text-align:right">${esc(cur||min)}${esc(unit||'')}</span></div>`;
+  }
+  if(opts.length)return mk(opts,true);
+  return `<input data-cfg="${esc(f.conf_key)}" data-init="${esc(cur)}" value="${esc(cur)}">`;
+}
+function renderCfgGroups(){
+  const box=$('#cfgGroups');
+  if(!cfgSchema){box.innerHTML='';return;}
+  const feats=cfgSchema.features||[];
+  const groups=new Map();
+  feats.forEach(f=>{
+    const g=f.group||f.submenu||t('cfg.general');
+    if(!groups.has(g))groups.set(g,[]);
+    groups.get(g).push(f);
+  });
+  if(!feats.length){box.innerHTML='<span class="dim">'+esc(t('cfg.noneFound'))+'</span>';return;}
+  box.innerHTML=[...groups.entries()].map(([g,list],i)=>`<details class="cfgroup" ${i<3?'open':''}>
+    <summary>${esc(g)} <span class="dim">(${list.length})</span></summary>
+    <div class="grid">${list.map(f=>`<div class="cfgField" data-search="${esc((f.label+' '+f.conf_key+' '+(f.description||'')).toLowerCase())}">
+      <label>${esc(f.label)}<span class="dim">${esc(f.conf_key)}</span></label>
+      ${cfgControl(f)}
+      ${f.description?`<div class="dim" style="font-size:11px;margin-top:3px">${esc(f.description)}</div>`:''}
+    </div>`).join('')}</div></details>`).join('');
+  document.querySelectorAll('#cfgGroups input[type="range"]').forEach(r=>{
+    r.oninput=()=>{const s=r.nextElementSibling;if(s)s.textContent=r.value+(s.textContent.replace(/^[\d.]+/,'')||'');};
+  });
   applyCfgFilter();
+}
+async function loadSchema(){
+  const sys=cfgScopeKey();
+  const key=sys||'__global';
+  if(!cfgSchemaCache[key]){
+    cfgSchemaCache[key]=await api('/api/config/schema'+(sys?'?system='+encodeURIComponent(sys):''));
+  }
+  cfgSchema=cfgSchemaCache[key];
+  renderCfgGroups();
 }
 async function loadConfig(){
   try{
     const c=await api('/api/config');cfgValues=c.values;
-    $('#cfgCommon').innerHTML='<div class="grid">'+COMMON.map(([k,labelKey,type])=>{
-      const cur=c.values[k]?.value??'';
-      const input=type==='bool'
-        ?`<input type="checkbox" data-cfg="${k}" ${cur==='1'?'checked':''}>`
-        :`<input data-cfg="${k}" value="${esc(cur)}">`;
-      return `<div class="cfgField" data-search="${esc((t(labelKey)+' '+k).toLowerCase())}"><label>${esc(t(labelKey))} <span class="dim">${k}</span></label>${input}</div>`;
-    }).join('')+'</div>';
+    const sysSel=$('#cfgSystem');
+    if(sysSel && !sysSel.options.length){
+      const s=await api('/api/systems');
+      const withGames=s.systems.filter(x=>x.count>0).sort((a,b)=>a.system.localeCompare(b.system,'pt-BR'));
+      sysSel.innerHTML=withGames.map(x=>`<option value="${esc(x.system)}">${esc(x.system)}</option>`).join('');
+      sysSel.onchange=async()=>{await loadSchema();await refreshSchemaValues();};
+    }
+    await loadSchema();
     const rawText=Object.entries(c.values).map(([k,v])=>`${k}=${v.value}`).join('\n');
     $('#cfgRaw').textContent=rawText;$('#cfgRaw').dataset.full=rawText;
     const b=await api('/api/config/backups');
     $('#cfgBackups').innerHTML=b.backups.length
       ?'<table><tr><th>'+esc(t('cfg.backups'))+'</th><th></th></tr>'+b.backups.map(x=>`<tr><td>${esc(x)}</td><td><button class="btn secondary" style="margin:0;padding:4px 10px" onclick="rollbackCfg('${esc(x)}')">${esc(t('cfg.restore'))}</button></td></tr>`).join('')+'</table>'
       :'<span class="dim">'+esc(t('cfg.none'))+'</span>';
-    const s=await api('/api/systems');
-    const withGames=s.systems.filter(x=>x.count>0);
-    $('#ovSystem').innerHTML=withGames.map(x=>`<option>${esc(x.system)}</option>`).join('');
-    $('#ovSystem').onchange=renderOvCurrent;
-    renderOvCurrent();
   }catch(e){toast(e.message,'err');}
 }
 window.rollbackCfg=async path=>{
@@ -842,16 +878,11 @@ window.rollbackCfg=async path=>{
 $('#btnCfgSave').onclick=async()=>{
   const changes={};
   document.querySelectorAll('[data-cfg]').forEach(el=>{
-    const k=el.dataset.cfg, cur=cfgValues[k]?.value??'';
+    const k=el.dataset.cfg;
+    const init=el.dataset.init!==undefined?el.dataset.init:(cfgValues[k]?.value??'');
     const v=el.type==='checkbox'?(el.checked?'1':'0'):el.value;
-    if(String(v)!==String(cur))changes[k]=v;
+    if(String(v)!==String(init))changes[k]=v;
   });
-  document.querySelectorAll('[data-ov]').forEach(el=>{
-    const k=el.dataset.ov, cur=cfgValues[k]?.value??'';
-    if(String(el.value)!==String(cur))changes[k]=el.value;
-  });
-  const ovk=$('#ovKey').value.trim();
-  if(ovk)changes[$('#ovSystem').value+'.'+ovk]=$('#ovVal').value;
   const ak=$('#anyKey').value.trim();
   if(ak)changes[ak]=$('#anyVal').value.trim()===''?null:$('#anyVal').value.trim();
   if(!Object.keys(changes).length)return toast(t('cfg.nothing'),'info');
@@ -871,12 +902,6 @@ async function loadBiblio(){
     document.querySelectorAll('[data-sys]').forEach(ch=>ch.onclick=()=>selectSystem(ch.dataset.sys));
   }catch(e){toast(e.message,'err');}
 }
-const GAME_FIELDS=[
-  ['emulator','text'],['core','text'],['ratio','text'],['videomode','text'],
-  ['shaderset','text'],['bezel','text'],['hud','text'],
-  ['integerscale','bool'],['smooth','bool'],['rewind','bool'],['autosave','bool'],['incrementalsavestates','bool'],['netplay','bool']
-];
-const EMU_SUGGESTIONS={ps3:['rpcs3'],switch:['eden'],snes:['libretro'],nes:['libretro'],gba:['libretro'],n64:['libretro','rmg'],psx:['duckstation','libretro'],ps2:['pcsx2'],gamecube:['dolphin'],wii:['dolphin'],dreamcast:['flycast','libretro'],mame:['mame','libretro'],fbneo:['libretro'],megadrive:['libretro'],genesis:['libretro'],psp:['ppsspp'],psvita:['vita3k'],n3ds:['azahar'],'3ds':['azahar'],wiiu:['cemu'],xbox360:['xenia'],ps4:['shadps4']};
 let gameDlgCtx=null;
 async function openGameConfig(sys,name){
   gameDlgCtx={system:sys,game:name,values:{}};
@@ -885,26 +910,48 @@ async function openGameConfig(sys,name){
   $('#gameFields').innerHTML='';
   $('#dlgGame').showModal();
   try{
-    const r=await api('/api/games/config?system='+encodeURIComponent(sys)+'&game='+encodeURIComponent(name));
-    const vals=r.values||{};
+    const [cfgR, schemaR]=await Promise.all([
+      api('/api/games/config?system='+encodeURIComponent(sys)+'&game='+encodeURIComponent(name)),
+      api('/api/config/schema?system='+encodeURIComponent(sys)).catch(()=>({features:[]}))
+    ]);
+    const vals=cfgR.values||{};
     gameDlgCtx.values=vals;
-    $('#gameDlgStatus').textContent=sys;
-    const known=new Set(GAME_FIELDS.map(f=>f[0]));
-    const fields=[...GAME_FIELDS.map(f=>f[0]),...Object.keys(vals).filter(o=>!known.has(o))];
-    $('#gameFields').innerHTML='<div class="grid">'+fields.map(opt=>{
-      const cur=vals[opt]??'';
-      const isBool=GAME_FIELDS.some(f=>f[0]===opt&&f[1]==='bool');
-      const input=isBool
-        ?`<input type="checkbox" data-gopt="${esc(opt)}" ${cur==='1'?'checked':''}>`
-        :`<input data-gopt="${esc(opt)}" value="${esc(cur)}" list="${opt==='emulator'?'gameEmulators':opt==='core'?'gameCores':''}">`;
-      return `<div><label>${esc(opt)}</label>${input}</div>`;
-    }).join('')+'</div>';
-    $('#gameEmulators').innerHTML=(EMU_SUGGESTIONS[sys]||[]).map(e=>`<option value="${e}">`).join('');
-    const cores=new Set();
-    Object.entries(vals).forEach(([k,v])=>{if(k==='core'&&v)cores.add(v);});
-    (EMU_SUGGESTIONS[sys]||[]).forEach(()=>{});
-    $('#gameCores').innerHTML=[...cores].map(v=>`<option value="${esc(v)}">`).join('');
+    const feats=schemaR.features||[];
+    if(!feats.length){$('#gameFields').innerHTML='<span class="dim">'+(cfgR.note||t('cfg.noneFound'))+'</span>';return;}
+    const groups=new Map();
+    feats.forEach(f=>{
+      const g=f.group||f.submenu||t('cfg.general');
+      if(!groups.has(g))groups.set(g,[]);
+      groups.get(g).push(f);
+    });
+    $('#gameFields').innerHTML=[...groups.entries()].map(([g,list],i)=>`<details class="cfgroup" ${i<3?'open':''}>
+      <summary>${esc(g)} <span class="dim">(${list.length})</span></summary>
+      <div class="grid">${list.map(f=>{
+        const cur=vals[f.key]??'';
+        return `<div class="cfgField" data-search="${esc((f.label+' '+f.key).toLowerCase())}">
+          <label>${esc(f.label)}<span class="dim">${esc(f.key)}</span></label>
+          ${gameControl(f,cur)}
+        </div>`;
+      }).join('')}</div></details>`).join('');
+    $('#gameDlgStatus').textContent=sys+(Object.keys(vals).length?' · '+Object.keys(vals).length+' '+t('cfg.setForThisGame'):'');
   }catch(e){$('#gameDlgStatus').textContent=e.message;}
+}
+function gameControl(f,cur){
+  cur=cur??'';
+  const opts=f.choices||[];
+  const sel=(list,auto)=>{
+    const opts=[...(list||[])];
+    if(cur!==''&&!opts.some(o=>String(o.value)===String(cur)))opts.unshift({label:cur,value:cur});
+    return `<select data-gopt="${esc(f.key)}">${auto?`<option value="" ${cur===''?'selected':''}>${esc(t('cfg.auto'))}</option>`:''}${opts.map(o=>`<option value="${esc(o.value)}" ${String(cur)===String(o.value)?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`;
+  };
+  if(f.preset==='switchauto')return sel([{label:t('cfg.on'),value:'1'},{label:t('cfg.off'),value:'0'}],true);
+  if(f.preset==='switchon')return sel([{label:t('cfg.on'),value:'1'},{label:t('cfg.off'),value:'0'}],false);
+  if((f.preset==='slider'||f.preset==='sliderauto')&&f.preset_params){
+    const [min,max,step]=f.preset_params.split(' ');
+    return `<input type="range" data-gopt="${esc(f.key)}" data-init="${esc(cur||min)}" min="${esc(min)}" max="${esc(max)}" step="${esc(step||1)}" value="${esc(cur||min)}">`;
+  }
+  if(opts.length)return sel(opts,true);
+  return `<input data-gopt="${esc(f.key)}" data-init="${esc(cur)}" value="${esc(cur)}">`;
 }
 $('#btnGameSave').onclick=async()=>{
   if(!gameDlgCtx)return;
@@ -1540,10 +1587,6 @@ function applyCfgFilter(){
     :raw.dataset.full.split('\n').filter(l=>l.toLowerCase().includes(q)).join('\n');
 }
 $('#cfgFilter').addEventListener('input',applyCfgFilter);
-$('#ovKey').addEventListener('input',e=>{
-  const sugg=OV_VALUE_SUGGESTIONS[e.target.value.trim().toLowerCase()]||[];
-  $('#ovValues').innerHTML=sugg.map(v=>`<option value="${v}">`).join('');
-});
 $('#histFilter').addEventListener('input',e=>{
   const q=e.target.value.toLowerCase();
   document.querySelectorAll('#ledger tr').forEach((tr,i)=>{
@@ -1564,6 +1607,12 @@ const savedPlatform=localStorage.getItem('bcPlatform');
 if(savedPlatform)$('#upPlatform').value=savedPlatform;
 syncPsnAvailability();
 
+const _scopeSel=$('#cfgScope');
+if(_scopeSel)_scopeSel.onchange=async()=>{
+  const isSys=_scopeSel.value==='__sys';
+  $('#cfgSysWrap').style.display=isSys?'block':'none';
+  await loadSchema();
+};
 applyLang();
 loadConn().catch(e=>toast(e.message,'err'));
 loadSystem();

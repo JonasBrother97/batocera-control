@@ -307,5 +307,56 @@ class TestExtras(unittest.TestCase):
             self.assertEqual(s.latest_extra("clonehero")["status"], "removed")
 
 
+class TestFeatures(unittest.TestCase):
+    XML = """<?xml version="1.0"?>
+  <features>
+    <sharedFeatures>
+      <feature name="VIDEO MODE" value="videomode" preset="videomodes" description="d"/>
+      <feature name="REWIND" value="rewind">
+        <choice name="On" value="1"/><choice name="Off" value="0"/>
+      </feature>
+    </sharedFeatures>
+    <globalFeatures>
+      <sharedFeature value="videomode"/>
+      <sharedFeature value="rewind"/>
+    </globalFeatures>
+    <emulator name="rpcs3" features="">
+      <sharedFeature value="videomode"/>
+      <feature name="PPU DECODER" submenu="CPU" value="rpcs3_ppudecoder">
+        <choice name="LLVM" value="Recompiler (LLVM)"/>
+      </feature>
+    </emulator>
+  </features>"""
+
+    SYS = """<?xml version="1.0"?>
+  <systemList>
+    <system><name>ps3</name>
+      <emulators><emulator name="rpcs3"><cores><core default="true">rpcs3</core></cores></emulator></emulators>
+    </system>
+    <system><name>snes</name>
+      <emulators><emulator name="libretro"/></emulators>
+    </system>
+  </systemList>"""
+
+    def test_parse_and_resolve(self):
+        import features
+        schema = features.parse_features(self.XML)
+        self.assertEqual(len(schema["global"]), 2)
+        self.assertEqual(schema["global"][1]["choices"][0]["value"], "1")
+        self.assertIn("rpcs3", schema["emu_blocks"])
+
+        mapping = features.parse_systems_cfg(self.SYS)
+        self.assertEqual(mapping["ps3"], ["rpcs3"])
+
+        ps3 = features.for_system(schema, "ps3", mapping["ps3"])
+        keys = [f["key"] for f in ps3]
+        self.assertIn("rpcs3_ppudecoder", keys)
+        self.assertIn("videomode", keys)
+
+        # unknown system falls back to global options (per-system override)
+        snes = features.for_system(schema, "snes", ["libretro"])
+        self.assertEqual([f["key"] for f in snes], ["videomode", "rewind"])
+
+
 if __name__ == "__main__":
     unittest.main()

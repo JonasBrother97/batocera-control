@@ -19,7 +19,7 @@ terceiros — uploads são arquivos do usuário, validados e registrados.
 |---|---|
 | Sistema | versão/kernel/uptime/disco/temperaturas (hwmon), áudio (`batocera-audio list`), logs, reboot/shutdown/restart do ES |
 | Resolução | lista modos reais da saída via `wlr-randr` na sessão labwc (`WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run`); aplica `global.videomode`/`es.resolution`/`global.videooutput` com backup automático e rollback |
-| Configuração | editor do `batocera.conf` por allowlist (global/sistema), segredos redigidos (senha/token RetroAchievements, wifi.key), backup datado a cada gravação, diff e rollback |
+| Configuração | editor do `batocera.conf` **dirigido pelo schema da própria versão**: global e por sistema vêm de `/usr/share/emulationstation/es_features.cfg` (menus, escolhas, sliders, presets como `videomodes`/`shaderset`/`bezel` resolvidos na caixa), o vínculo sistema→emulador de `es_systems.cfg`, e por jogo no diálogo da Library (chaves `sistema["rom"].opção`). Segredos redigidos, backup datado a cada gravação, fallback para as chaves existentes em builds sem esse arquivo |
 | Biblioteca | sistemas e ROMs de `/userdata/roms`, títulos instalados do RPCS3 com `PARAM.SFO`, inventário de patches |
 | Updates/DLC — PS3 | upload `.pkg`/`.rap` → SCP pra caixa → `rpcs3 --installpkg` (timeout + verificação por title dir em `dev_hdd0/game`) |
 | Updates/DLC — Switch | upload `.nsp`/`.xci` → extrai `.nca`/`.tik` (PFS0/HFS0) → copia pro `Contents/registered` do Eden (addon) ou Ryujinx, com rollback por arquivo |
