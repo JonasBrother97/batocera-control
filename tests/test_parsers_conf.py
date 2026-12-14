@@ -392,5 +392,40 @@ class TestPaths(unittest.TestCase):
         self.assertEqual(self.paths.effective()["roms"], "/userdata/roms")
 
 
+class TestPresets(unittest.TestCase):
+    def setUp(self):
+        import importlib, tempfile, os
+        os.environ["BATOCERA_CONTROL_DATA"] = tempfile.mkdtemp()
+        import paths
+        importlib.reload(paths)
+        import presets
+        importlib.reload(presets)
+        self.paths, self.presets = paths, presets
+
+    def test_defaults_and_modes(self):
+        cfg = self.presets.config("lichii")
+        self.assertTrue(cfg["dir"].endswith("/lichii"))
+        self.assertEqual(cfg["launcher_mode"], "ports")
+        self.assertTrue(self.presets.launcher_path("lichii", cfg).endswith("/ports/lichii.sh"))
+        # custom launcher file name is preserved
+        self.assertTrue(self.presets.launcher_path("lichii", cfg, "Lichii.sh")
+                        .endswith("/ports/Lichii.sh"))
+
+    def test_hidden_and_custom(self):
+        cfg = self.presets.save("lichii", {"launcher_mode": "none"})
+        self.assertEqual(self.presets.launcher_path("lichii", cfg), "")
+        cfg = self.presets.save("lichii", {"launcher_mode": "custom",
+                                           "launcher_path": "/userdata/system/x/l.sh"})
+        self.assertEqual(self.presets.launcher_path("lichii", cfg), "/userdata/system/x/l.sh")
+        cfg = self.presets.save("lichii", {"launcher_mode": "bogus"})
+        self.assertEqual(cfg["launcher_mode"], "ports")  # invalid falls back
+
+    def test_dir_is_configurable(self):
+        cfg = self.presets.save("heroic", {"dir": "/mnt/games/heroic", "args": "--x", "env": "A=1"})
+        self.assertEqual(cfg["dir"], "/mnt/games/heroic")
+        self.assertEqual(cfg["args"], "--x")
+        self.assertEqual(cfg["env"], "A=1")
+
+
 if __name__ == "__main__":
     unittest.main()

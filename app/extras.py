@@ -8,9 +8,12 @@ from __future__ import annotations
 import re
 
 def clonehero_recipe() -> dict:
-    """Clone Hero locations, resolved from the configurable paths."""
+    """Clone Hero locations, resolved from the configurable paths/presets."""
     import paths
-    ports = paths.get("roms") + "/ports"
+    import presets
+    cfg = presets.config("clonehero")
+    install_dir = cfg["dir"]
+    launcher = presets.launcher_path("clonehero", cfg, "CloneHero.sh")
     return {
         "name": "clonehero",
         "title": "Clone Hero",
@@ -20,13 +23,14 @@ def clonehero_recipe() -> dict:
         "url": ("https://github.com/clonehero-game/releases/releases/download/"
                 "v1.1.0.6169-final/Linux.x86_64-Standalone.tar"),
         "sha1": "701467079702147b4ba8a5abba85fadd1e8c4b4f",
-        "install_dir": ports + "/CloneHero",
-        "binary": ports + "/CloneHero/Standalone/clonehero",
-        "launcher": ports + "/CloneHero.sh",
+        "install_dir": install_dir,
+        "binary": install_dir + "/Standalone/clonehero",
+        "launcher": launcher,
         "songs_dir": paths.get("system") + "/.clonehero/Songs",
         "data_dir": paths.get("system") + "/.clonehero",
-        "ports_dir": ports,
     }
+
+
 
 
 

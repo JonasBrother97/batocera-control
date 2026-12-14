@@ -32,6 +32,7 @@ import extras as extras_mod
 import features as features_mod
 import parsers
 import paths
+import presets
 import psn_updates
 import smb as smb_mod
 import ssh_exec
@@ -1736,42 +1737,39 @@ class CloneInstallIn(BaseModel):
 @app.post("/api/extras/clonehero/install")
 def clonehero_install(body: CloneInstallIn):
     recipe = extras_mod.clonehero_recipe()
+    cfg = presets.config("clonehero")
+    install_dir = cfg["dir"]
+    songs_dir = recipe["songs_dir"]
     url = (body.url or "").strip() or recipe["url"]
     if not url.startswith("https://"):
         raise HTTPException(400, "download URL must be https")
     pinned = recipe["sha1"] if url == recipe["url"] else ""
     script = f"""
-mkdir -p /userdata/roms/ports/CloneHero/Songs /userdata/system/.clonehero
+mkdir -p {_shell_quote(install_dir + "/Songs")} {_shell_quote(songs_dir.rsplit('/', 1)[0])}
 cd /tmp && rm -f clonehero-linux.tar
 curl -fsSL -o clonehero-linux.tar {_shell_quote(url)} || wget -q -O clonehero-linux.tar {_shell_quote(url)}
 """
     if pinned:
         script += (f'ACTUAL=$(sha1sum clonehero-linux.tar | cut -d" " -f1)\n'
                    f'[ "$ACTUAL" = "{pinned}" ] || {{ echo "SHA1_MISMATCH $ACTUAL"; exit 3; }}\n')
-    script += """
-tar -xf clonehero-linux.tar -C /userdata/roms/ports/CloneHero
-chmod +x /userdata/roms/ports/CloneHero/Standalone/clonehero
-cat > /userdata/roms/ports/CloneHero.sh <<'EOS'
-#!/bin/bash
-DIR="$(dirname "$(readlink -f "$0")")"
-cd "${DIR}/CloneHero/Standalone"
-unclutter-remote -s
-./clonehero
-unclutter-remote -h
-EOS
-chmod +x /userdata/roms/ports/CloneHero.sh
-rmdir /userdata/system/.clonehero/Songs 2>/dev/null || true
-ln -sfn /userdata/roms/ports/CloneHero/Songs /userdata/system/.clonehero/Songs
-test -x /userdata/roms/ports/CloneHero/Standalone/clonehero && echo BINARY_OK
+    script += f"""
+tar -xf clonehero-linux.tar -C {_shell_quote(install_dir)}
+chmod +x {_shell_quote(recipe['binary'])}
+rmdir {_shell_quote(songs_dir)} 2>/dev/null || true
+ln -sfn {_shell_quote(install_dir + "/Songs")} {_shell_quote(songs_dir)}
+test -x {_shell_quote(recipe['binary'])} && echo BINARY_OK
 echo "ACTUAL_SHA1=$(sha1sum clonehero-linux.tar | cut -d' ' -f1)"
-ldd /userdata/roms/ports/CloneHero/Standalone/clonehero 2>/dev/null | grep "not found" || echo LIBS_OK
+ldd {_shell_quote(recipe['binary'])} 2>/dev/null | grep "not found" || echo LIBS_OK
 echo INSTALL_DONE
 """
     rc, out, err = ssh(script, timeout=1200)
     combined = (out + err).strip()
     m = re.search(r"ACTUAL_SHA1=([0-9a-f]{40})", combined)
     actual_sha1 = m.group(1) if m else ""
-    paths = [recipe["install_dir"], recipe["launcher"]]
+    launcher = ""
+    if rc == 0 and "INSTALL_DONE" in combined:
+        launcher = _write_launcher(recipe["launcher"], recipe["binary"], cfg)
+    paths = [install_dir] + ([launcher] if launcher else [])
     if rc != 0 or "INSTALL_DONE" not in combined:
         store.add_extra(kind="recipe", name="clonehero", version=recipe["version"],
                         sha256=actual_sha1, detail=combined[-1200:], paths=paths,
@@ -1780,13 +1778,15 @@ echo INSTALL_DONE
     libs_ok = "LIBS_OK" in combined
     extra_id = store.add_extra(
         kind="recipe", name="clonehero", version=recipe["version"], sha256=actual_sha1,
-        detail=f"sha1={actual_sha1} libs_ok={libs_ok}", paths=paths, status="installed")
+        detail=f"sha1={actual_sha1} libs_ok={libs_ok} launcher={launcher or 'hidden'}",
+        paths=paths, status="installed")
     store.add_event("extras", f"clonehero installed (#{extra_id})")
+    where = ("In EmulationStation: Start > Game Settings > Refresh gamelists, then open Ports."
+             if launcher else "No launcher created, so it stays hidden from EmulationStation.")
     return {"ok": True, "id": extra_id, "sha1": actual_sha1, "libs_ok": libs_ok,
             "binary_ok": "BINARY_OK" in combined,
-            "message": "Clone Hero installed. In EmulationStation: Start > Game Settings > "
-                       "Refresh gamelists, then open Ports. First launch needs mouse/keyboard "
-                       "for controller setup; add songs to /userdata/system/.clonehero/Songs/.",
+            "message": f"Clone Hero installed. {where} First launch needs mouse/keyboard "
+                       f"for controller setup; songs live in {songs_dir}/.",
             "output_tail": combined[-800:]}
 
 
@@ -1798,9 +1798,13 @@ class CloneUninstallIn(BaseModel):
 def clonehero_uninstall(body: CloneUninstallIn):
     recipe = extras_mod.clonehero_recipe()
     latest = store.latest_extra("clonehero")
-    paths = [recipe["install_dir"], recipe["launcher"]]
+    cfg = presets.config("clonehero")
+    paths = [cfg["dir"]]
     if latest and latest.get("paths"):
         paths = [p for p in latest["paths"] if isinstance(p, str)]
+    cur_launcher = presets.launcher_path("clonehero", cfg)
+    if cur_launcher:
+        paths.append(cur_launcher)
     allowed = [p for p in paths if p.startswith("/userdata/")]
     if body.purge_data:
         allowed.append(recipe["data_dir"])
@@ -1931,12 +1935,45 @@ class AppImageInstallIn(BaseModel):
     upload_id: str | None = None
 
 
-def _appimage_launcher_script(dest: str) -> str:
-    return ("#!/bin/bash\n"
-            'DIR="$(dirname "$(readlink -f "$0")")"\n'
-            "unclutter-remote -s\n"
-            f"{_shell_quote(dest)} \"$@\"\n"
-            "unclutter-remote -h\n")
+def _appimage_launcher_script(dest: str, cfg: dict | None = None) -> str:
+    """Ports launcher for an AppImage, honouring per-preset env/args."""
+    cfg = cfg or {}
+    lines = ["#!/bin/bash"]
+    for raw in (cfg.get("env") or "").splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            lines.append(f"export {line}")
+    args = (cfg.get("args") or "").strip()
+    lines.append("unclutter-remote -s")
+    lines.append(f'cd "$(dirname {_shell_quote(dest)})"')
+    lines.append(f"{_shell_quote(dest)}{(' ' + args) if args else ''}")
+    lines.append("unclutter-remote -h")
+    return "\n".join(lines) + "\n"
+
+
+def _launcher_name(slug: str) -> str:
+    preset = next((p for p in extras_mod.PRESET_APPIMAGES if p["slug"] == slug), None)
+    return preset["launcher"] if preset else f"{slug}.sh"
+
+
+def _preset_target(slug: str, filename: str) -> tuple[dict, str, str]:
+    """(config, binary path, launcher path or '' when hidden)."""
+    cfg = presets.config(slug)
+    return (cfg, f"{cfg['dir']}/{filename}",
+            presets.launcher_path(slug, cfg, _launcher_name(slug)))
+
+
+def _write_launcher(launcher: str, dest: str, cfg: dict, previous: str = "") -> str:
+    """Create/refresh the launcher; remove it when the preset is hidden."""
+    if not launcher:
+        if previous and previous.startswith(paths.get("userdata")):
+            ssh(f"rm -f {_shell_quote(previous)}", timeout=15)
+        return ""
+    ssh_or_404(f"mkdir -p {_shell_quote(launcher.rsplit('/', 1)[0])}", timeout=30)
+    ssh(f"cat > {_shell_quote(launcher)} <<'EOS'\n"
+        f"{_appimage_launcher_script(dest, cfg)}EOS\n"
+        f"chmod +x {_shell_quote(launcher)}", timeout=60)
+    return launcher
 
 
 @app.post("/api/extras/appimage/install")
@@ -2008,25 +2045,114 @@ class PresetInstallIn(BaseModel):
     slug: str
 
 
+class PresetConfigIn(BaseModel):
+    slug: str
+    dir: str | None = None
+    launcher_mode: str | None = None
+    launcher_path: str | None = None
+    args: str | None = None
+    env: str | None = None
+    extra: dict | None = None
+
+
+def _preset_binary(slug: str, cfg: dict) -> str:
+    if slug == "clonehero":
+        return extras_mod.clonehero_recipe()["binary"]
+    preset = next((p for p in extras_mod.PRESET_APPIMAGES if p["slug"] == slug), None)
+    name = preset["asset"] if preset else f"{slug}.AppImage"
+    return f"{cfg['dir']}/{name}"
+
+
+def _safe_path(path: str) -> bool:
+    if not path.startswith("/") or ".." in path.split("/"):
+        return False
+    return path.startswith((paths.get("userdata"), "/mnt/", "/media/"))
+
+
+_presets_migrated = False
+
+
+def _migrate_presets_once() -> None:
+    """Older installs live in <system>/<slug>/appimages; keep them there."""
+    global _presets_migrated
+    if _presets_migrated:
+        return
+    _presets_migrated = True
+    for preset in extras_mod.PRESET_APPIMAGES:
+        slug = preset["slug"]
+        cfg = presets.config(slug)
+        if cfg["dir"] != presets._defaults(slug)["dir"]:
+            continue  # user already chose a folder
+        legacy = f"{paths.get('system')}/{slug}/appimages"
+        rc, _, _ = ssh(f"ls -d {_shell_quote(legacy)} 2>/dev/null", timeout=15)
+        if rc == 0:
+            presets.save(slug, {"dir": legacy})
+
+
+@app.get("/api/extras/preset-config")
+def preset_config_get(slug: str = ""):
+    _migrate_presets_once()
+    slugs = ([slug] if slug else
+             [p["slug"] for p in extras_mod.PRESET_APPIMAGES] + ["clonehero"])
+    out = {}
+    for s in slugs:
+        cfg = presets.config(s)
+        cfg["binary"] = _preset_binary(s, cfg)
+        cfg["launcher_effective"] = presets.launcher_path(s, cfg, _launcher_name(s))
+        rc, _, _ = ssh(f"test -x {_shell_quote(cfg['binary'])} && echo YES", timeout=15)
+        cfg["installed"] = rc == 0
+        if s == "clonehero":
+            rcs, outs, _ = ssh("readlink -f " + _shell_quote(paths.get("system") + "/.clonehero/Songs") + " 2>/dev/null", timeout=15)
+            cfg["songs_location"] = outs.strip() if rcs == 0 else ""
+        out[s] = cfg
+    return {"presets": out, "modes": list(presets.MODES)}
+
+
+@app.post("/api/extras/preset-config")
+def preset_config_set(body: PresetConfigIn):
+    slug = extras_mod.slugify_app_name(body.slug)
+    if slug not in [p["slug"] for p in extras_mod.PRESET_APPIMAGES] + ["clonehero"]:
+        raise HTTPException(404, "unknown preset")
+    patch = body.model_dump(exclude_none=True)
+    if "dir" in patch and not _safe_path(patch["dir"]):
+        raise HTTPException(400, "install folder must be under userdata, /mnt or /media")
+    if "launcher_mode" in patch and patch["launcher_mode"] not in presets.MODES:
+        raise HTTPException(400, "launcher mode must be ports, none or custom")
+    if patch.get("launcher_mode") == "custom" and not _safe_path(patch.get("launcher_path", "")):
+        raise HTTPException(400, "custom launcher path must be under userdata, /mnt or /media")
+
+    before = presets.config(slug)
+    prev_launcher = presets.launcher_path(slug, before, _launcher_name(slug))
+    cfg = presets.save(slug, patch)
+    binary = _preset_binary(slug, cfg)
+    rc, _, _ = ssh(f"test -x {_shell_quote(binary)} && echo YES", timeout=15)
+    installed = rc == 0
+    launcher_now = ""
+    if installed:
+        launcher_now = _write_launcher(
+            presets.launcher_path(slug, cfg, _launcher_name(slug)), binary, cfg,
+            previous=prev_launcher)
+    store.add_event("extras", f"preset {slug} config: dir={cfg['dir']} "
+                              f"launcher={cfg['launcher_mode']}")
+    cfg["binary"] = binary
+    cfg["launcher_effective"] = launcher_now
+    cfg["installed"] = installed
+    return {"ok": True, "preset": cfg}
+
+
 @app.post("/api/extras/appimage/install-preset")
 def appimage_install_preset(body: PresetInstallIn):
     preset = next((p for p in extras_mod.PRESET_APPIMAGES if p["slug"] == body.slug), None)
     if preset is None:
         raise HTTPException(404, "unknown preset")
     slug = preset["slug"]
-    filename = preset["url"].rsplit("/", 1)[-1]
-    dest, _ = extras_mod.appimage_paths(slug, filename)
-    launcher = f"/userdata/roms/ports/{preset['launcher']}"
-    dest_dir = f"/userdata/system/{slug}/appimages"
+    cfg, dest, launcher = _preset_target(slug, preset["asset"])
     script = f"""
-mkdir -p {dest_dir}
+mkdir -p {_shell_quote(cfg['dir'])}
 curl -fsSL -o {_shell_quote(dest)} {_shell_quote(preset['url'])} || wget -q -O {_shell_quote(dest)} {_shell_quote(preset['url'])}
 ACTUAL=$(sha256sum {_shell_quote(dest)} | cut -d' ' -f1)
 [ "$ACTUAL" = "{preset['sha256']}" ] || {{ echo "SHA256_MISMATCH $ACTUAL"; exit 3; }}
 chmod +x {_shell_quote(dest)}
-cat > {_shell_quote(launcher)} <<'EOS'
-{_appimage_launcher_script(dest)}EOS
-chmod +x {_shell_quote(launcher)}
 test -x {_shell_quote(dest)} && echo BINARY_OK
 echo INSTALL_DONE
 """
@@ -2035,15 +2161,19 @@ echo INSTALL_DONE
     if rc != 0 or "BINARY_OK" not in combined:
         store.add_extra(kind="appimage", name=slug, version=preset["version"],
                         sha256=preset["sha256"], detail=combined[-1000:],
-                        paths=[dest, launcher], status="failed")
+                        paths=[dest], status="failed")
         raise HTTPException(502, f"preset install failed: {combined[-400:]}")
+    launcher = _write_launcher(launcher, dest, cfg)
+    paths_used = [dest] + ([launcher] if launcher else [])
     extra_id = store.add_extra(
         kind="appimage", name=slug, version=preset["version"], sha256=preset["sha256"],
-        detail=f"preset source={preset['url']}", paths=[dest, launcher], status="installed")
+        detail=f"preset source={preset['url']} launcher={launcher or 'hidden'}",
+        paths=paths_used, status="installed")
     store.add_event("extras", f"preset {slug} installed (#{extra_id})")
+    hint = ("refresh gamelists in EmulationStation (Start > Game Settings > Refresh gamelists)"
+            if launcher else "it stays hidden from EmulationStation (no launcher)")
     return {"ok": True, "id": extra_id, "slug": slug, "dest": dest, "launcher": launcher,
-            "message": f"{preset['title']} installed as a Port — refresh gamelists in "
-                       "EmulationStation (Start > Game Settings > Refresh gamelists)."}
+            "message": f"{preset['title']} installed; {hint}."}
 
 
 class AppImageUninstallIn(BaseModel):
@@ -2057,17 +2187,23 @@ def appimage_uninstall(body: AppImageUninstallIn):
                    if r["kind"] == "appimage" and r["name"] == slug), None)
     if not latest:
         raise HTTPException(404, "not installed by this manager")
-    paths = [p for p in (latest.get("paths") or [])
-             if isinstance(p, str) and p.startswith("/userdata/")]
-    if not paths:
+    cfg = presets.config(slug)
+    current_launcher = presets.launcher_path(slug, cfg)
+    targets = {p for p in (latest.get("paths") or []) if isinstance(p, str)}
+    targets.add(cfg["dir"])
+    if current_launcher:
+        targets.add(current_launcher)
+    allowed = [p for p in targets
+               if p.startswith(paths.get("userdata") + "/") and ".." not in p]
+    if not allowed:
         raise HTTPException(400, "no recorded paths to remove")
-    quoted = " ".join(_shell_quote(p) for p in paths)
+    quoted = " ".join(_shell_quote(p) for p in allowed)
     rc, out, err = ssh(f"rm -rf {quoted} && echo REMOVED", timeout=120)
     if rc != 0 or "REMOVED" not in out:
         raise HTTPException(502, f"uninstall failed: {(err or out).strip()[-300:]}")
     store.set_extra_status(latest["id"], "removed", "uninstalled via manager")
     store.add_event("extras", f"appimage {slug} uninstalled")
-    return {"ok": True, "removed": paths}
+    return {"ok": True, "removed": allowed}
 
 
 @app.post("/api/extras/appimage/update-preset")
@@ -2076,9 +2212,7 @@ def appimage_update_preset(body: PresetInstallIn):
     if preset is None:
         raise HTTPException(404, "unknown preset")
     slug = preset["slug"]
-    filename = preset["asset"]
-    dest, _ = extras_mod.appimage_paths(slug, filename)
-    launcher = f"/userdata/roms/ports/{preset['launcher']}"
+    cfg, dest, launcher = _preset_target(slug, preset["asset"])
     rc, out, _ = ssh(f"test -x {_shell_quote(dest)} && echo YES", timeout=30)
     if rc != 0 or "YES" not in out:
         raise HTTPException(400, "not installed — use Install first")
@@ -2144,7 +2278,9 @@ def clonehero_update():
     if latest.get("tag") == old_version:
         return {"ok": True, "updated": False, "version": old_version,
                 "message": f"Already up to date ({old_version})"}
-    bak_dir = f"/userdata/roms/ports/CloneHero/Standalone.bak-{old_version}"
+    cfg = presets.config("clonehero")
+    install_dir = cfg["dir"]
+    bak_dir = f"{install_dir}/Standalone.bak-{old_version}"
     verify = ""
     if asset.get("sha256"):
         verify = ('ACTUAL=$(sha256sum clonehero-linux.tar | cut -d" " -f1)\n'
@@ -2152,11 +2288,11 @@ def clonehero_update():
     script = f"""
 cd /tmp && rm -f clonehero-linux.tar
 curl -fsSL -o clonehero-linux.tar {_shell_quote(asset['url'])} || wget -q -O clonehero-linux.tar {_shell_quote(asset['url'])}
-{verify}mkdir -p /userdata/roms/ports/CloneHero
-mv /userdata/roms/ports/CloneHero/Standalone {_shell_quote(bak_dir)}
-tar -xf clonehero-linux.tar -C /userdata/roms/ports/CloneHero
-chmod +x /userdata/roms/ports/CloneHero/Standalone/clonehero
-test -x /userdata/roms/ports/CloneHero/Standalone/clonehero && echo BINARY_OK
+{verify}mkdir -p {_shell_quote(install_dir)}
+mv {_shell_quote(install_dir + "/Standalone")} {_shell_quote(bak_dir)}
+tar -xf clonehero-linux.tar -C {_shell_quote(install_dir)}
+chmod +x {_shell_quote(recipe['binary'])}
+test -x {_shell_quote(recipe['binary'])} && echo BINARY_OK
 echo UPDATE_DONE
 """
     rc, out, err = ssh(script, timeout=1800)
@@ -2167,11 +2303,13 @@ echo UPDATE_DONE
                         paths=[recipe["install_dir"], recipe["launcher"], bak_dir],
                         status="failed")
         raise HTTPException(502, f"Clone Hero update failed: {combined[-400:]}")
+    launcher = _write_launcher(recipe["launcher"], recipe["binary"], cfg)
     extra_id = store.add_extra(
         kind="recipe", name="clonehero", version=latest.get("tag") or "",
         sha256=asset.get("sha256") or "",
         detail=f"updated {old_version} -> {latest.get('tag')} (backup {bak_dir})",
-        paths=[recipe["install_dir"], recipe["launcher"], bak_dir], status="installed")
+        paths=[install_dir] + ([launcher] if launcher else []) + [bak_dir],
+        status="installed")
     store.add_event("extras", f"clonehero updated {old_version} -> {latest.get('tag')}")
     return {"ok": True, "updated": True, "id": extra_id, "from": old_version,
             "to": latest.get("tag"),
