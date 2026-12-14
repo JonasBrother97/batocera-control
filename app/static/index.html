@@ -5,204 +5,244 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Batocera Control</title>
 <style>
-  /* ===== Batocera Control v2 — deep navy / violet-cyan glass ===== */
+  /* Design pass following the "unslop" method by Damir Sokolovsky (@heydamir),
+     CC BY 4.0 — https://github.com/heydamir/unslop
+     Batocera Control — graphite + amber, no gradients ===== */
   :root{
-    --bg:#070b14; --panel:rgba(255,255,255,.045); --panel2:rgba(255,255,255,.07);
-    --line:rgba(148,163,184,.16); --line2:rgba(148,163,184,.28);
-    --txt:#edf2f9; --dim:#93a3b8; --acc:#8b5cf6; --acc2:#22d3ee;
-    --grad:linear-gradient(90deg,#7c3aed,#06b6d4);
-    --err:#fb7185; --ok:#34d399;
+    /* neutral ramp, tinted warm-graphite (the cabinet's metal) */
+    --ink-950:#0d0f11; --ink-900:#111417; --ink-850:#16191d; --ink-800:#1b1f24;
+    --ink-750:#21262c; --ink-700:#282e35;
+    --hair:rgba(255,255,255,.075); --hair-strong:rgba(255,255,255,.13);
+    --txt:#e9edf1; --txt-2:#a7b0ba; --txt-3:#6d7883;
+    /* one accent: CRT phosphor amber */
+    --acc:#e3a63c; --acc-ink:#161208; --acc-dim:rgba(227,166,60,.14);
+    --ok:#5ea86b; --err:#d0584f;
+    --r-ctl:8px; --r-card:12px; --r-panel:14px;
+    --dur:140ms; --ease:cubic-bezier(.2,.6,.3,1);
   }
   *{box-sizing:border-box}
-  html{scrollbar-color:#2b3a52 #070b14}
+  html{scrollbar-color:#2a3138 var(--ink-950)}
   body{
     margin:0;min-height:100vh;color:var(--txt);
-    font:15px/1.5 "Inter","Segoe UI",system-ui,-apple-system,sans-serif;
-    background:
-      radial-gradient(900px 480px at 85% -5%,rgba(124,58,237,.22),transparent 60%),
-      radial-gradient(800px 500px at -10% 100%,rgba(6,182,212,.14),transparent 60%),
-      var(--bg);
-    display:grid;grid-template-columns:252px 1fr;grid-template-rows:auto 1fr;
+    font:14.5px/1.55 "Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+    font-feature-settings:"cv05","ss01";
+    background:var(--ink-950);
+    display:grid;grid-template-columns:248px 1fr;grid-template-rows:auto 1fr;
   }
-  ::selection{background:rgba(139,92,246,.45)}
+  ::selection{background:rgba(227,166,60,.28)}
   ::-webkit-scrollbar{width:10px;height:10px}
-  ::-webkit-scrollbar-thumb{background:#26334a;border-radius:99px;border:2px solid var(--bg)}
+  ::-webkit-scrollbar-thumb{background:#2a3138;border-radius:99px;border:2px solid var(--ink-950)}
   ::-webkit-scrollbar-track{background:transparent}
-  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+  button:focus-visible,input:focus-visible,select:focus-visible,dialog:focus-visible{
+    outline:2px solid var(--acc);outline-offset:2px}
+  .mono,td.num,th.num,.badge,.crumbs{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums}
 
-  /* header lives in the sidebar column, above the nav */
-  header{grid-row:1;grid-column:1;display:flex;flex-direction:column;align-items:stretch;gap:10px;
-    padding:22px 18px 14px;position:sticky;top:0;z-index:40;
-    background:linear-gradient(180deg,rgba(255,255,255,.05),transparent);border-right:1px solid var(--line)}
-  header h1{font-size:21px;margin:0;letter-spacing:.2px;font-weight:800;
-    background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-  header .sub{color:var(--dim);font-size:12.5px;line-height:1.5;word-break:break-word}
+  /* ---- header (sidebar column) ---- */
+  header{grid-row:1;grid-column:1;display:flex;flex-direction:column;gap:12px;
+    padding:20px 16px 12px;position:sticky;top:0;z-index:40;border-right:1px solid var(--hair);
+    background:var(--ink-900)}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:0;color:var(--txt)}
+  header .sub{color:var(--txt-3);font-size:12px;line-height:1.5;word-break:break-word}
   header .btn{width:100%;margin-top:0}
-  header>div:first-child{margin-bottom:2px}
-  #connDot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:8px;background:#8494ab;vertical-align:1px}
-  #connDot.ok{background:var(--ok);box-shadow:0 0 10px #34d39999}
-  #connDot.err{background:var(--err);box-shadow:0 0 10px #fb718599}
-  #connDot.warn{background:#fbbf24}
-  .lang{display:flex;gap:3px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:11px;padding:3px}
-  .lang button{flex:1;background:none;border:0;color:var(--dim);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12.5px;font-weight:600}
-  .lang button.on{background:var(--grad);color:#fff}
+  #connDot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:7px;
+    background:var(--txt-3);vertical-align:1px}
+  #connDot.ok{background:var(--ok)}
+  #connDot.err{background:var(--err)}
+  #connDot.warn{background:var(--acc)}
+  .lang{display:flex;gap:2px;background:var(--ink-850);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:2px}
+  .lang button{flex:1;background:none;border:0;color:var(--txt-3);border-radius:6px;padding:6px 8px;
+    cursor:pointer;font:inherit;font-size:12px}
+  .lang button.on{background:var(--ink-700);color:var(--txt)}
 
-  nav{grid-row:2;grid-column:1;display:flex;flex-direction:column;gap:4px;padding:8px 12px 18px;
-    position:sticky;top:0;align-self:start}
-  nav button{display:flex;align-items:center;gap:11px;text-align:left;width:100%;
-    background:none;border:1px solid transparent;color:var(--dim);padding:11px 14px;border-radius:12px;cursor:pointer;font-size:14.5px;font-family:inherit;transition:.15s}
-  nav button::before{font-size:16px;opacity:.75;width:20px;text-align:center;flex:none}
-  nav button:nth-child(1)::before{content:"◉"}
-  nav button:nth-child(2)::before{content:"⚙"}
-  nav button:nth-child(3)::before{content:"▤"}
-  nav button:nth-child(4)::before{content:"⇩"}
-  nav button:nth-child(5)::before{content:"✚"}
-  nav button:nth-child(6)::before{content:"↺"}
-  nav button:hover{background:var(--panel2);color:var(--txt)}
-  nav button.on{background:var(--grad);color:#fff;font-weight:600;box-shadow:0 6px 18px rgba(124,58,237,.35)}
+  /* ---- nav: densest rows in the app ---- */
+  nav{grid-row:2;grid-column:1;display:flex;flex-direction:column;gap:2px;padding:4px 8px 16px;
+    position:sticky;top:0;align-self:start;background:var(--ink-900);border-right:1px solid var(--hair)}
+  nav button{display:block;text-align:left;width:100%;background:none;border:1px solid transparent;
+    color:var(--txt-2);padding:7px 10px;border-radius:var(--r-ctl);cursor:pointer;font:inherit;font-size:13.5px;
+    transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease)}
+  nav button:hover{background:var(--ink-850);color:var(--txt)}
+  nav button.on{background:var(--ink-800);color:var(--txt);border-color:var(--hair);
+    box-shadow:inset 2px 0 0 var(--acc)}
 
-  main{grid-row:1/3;grid-column:2;padding:24px 28px 52px;width:100%;max-width:1160px}
+  /* ---- content ---- */
+  main{grid-row:1/3;grid-column:2;padding:24px 28px 48px;width:100%;max-width:1440px}
   section.tab{display:none}
-  section.tab.on{display:block;animation:fadeSlide .25s ease}
-  @keyframes fadeSlide{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  section.tab.on{display:block}
+  .card{background:var(--ink-900);border:1px solid var(--hair);border-radius:var(--r-card);
+    padding:20px 22px;margin-bottom:12px}
+  .card h2{margin:0 0 4px;font-size:15px;font-weight:600;color:var(--txt)}
+  .card h2+p.dim{margin-top:2px}
+  .card h3{margin:20px 0 8px;font-size:12.5px;color:var(--txt-2);font-weight:500}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+  .kv{background:var(--ink-850);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:12px 14px;overflow-wrap:anywhere}
+  .kv b{display:block;font-size:12px;color:var(--txt-3);font-weight:400;margin-bottom:2px}
+  .dim{color:var(--txt-3);font-size:12.5px}
 
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin-bottom:16px;
-    box-shadow:0 12px 32px rgba(0,0,0,.35);backdrop-filter:blur(6px)}
-  .card h2{margin:0 0 14px;font-size:17px;font-weight:700;border-left:3px solid transparent;padding-left:12px;
-    border-image:linear-gradient(180deg,var(--acc),var(--acc2)) 1}
-  .card h3{margin:16px 0 8px;font-size:11.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.09em}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
-  .kv{background:rgba(255,255,255,.035);border:1px solid var(--line);border-radius:13px;padding:13px 14px;position:relative;overflow:hidden}
-  .kv::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--grad);opacity:.75}
-  .kv b{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px}
-  .dim{color:var(--dim);font-size:13px}
+  label{display:block;font-size:12px;color:var(--txt-2);margin:12px 0 4px;font-weight:400}
+  input,select,textarea{background:var(--ink-850);border:1px solid var(--hair);color:var(--txt);
+    border-radius:var(--r-ctl);padding:8px 10px;width:100%;font:inherit;font-size:13.5px;
+    transition:border-color var(--dur) var(--ease)}
+  input::placeholder{color:var(--txt-3)}
+  input:hover,select:hover{border-color:var(--hair-strong)}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc)}
+  select{appearance:none;padding-right:28px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236d7883' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 10px center}
+  input[type="checkbox"]{appearance:none;width:36px;height:20px;border-radius:10px;background:var(--ink-700);
+    position:relative;cursor:pointer;transition:background-color var(--dur) var(--ease);flex:none;padding:0;
+    border:1px solid var(--hair-strong);margin-top:2px}
+  input[type="checkbox"]::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;
+    background:var(--txt-2);top:2px;left:2px;transition:transform var(--dur) var(--ease),background-color var(--dur) var(--ease)}
+  input[type="checkbox"]:checked{background:var(--acc);border-color:transparent}
+  input[type="checkbox"]:checked::after{transform:translateX(16px);background:var(--acc-ink)}
+  input[type="radio"]{accent-color:var(--acc);width:auto}
 
-  label{display:block;font-size:11px;color:var(--dim);margin:10px 0 5px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
-  input,select{background:rgba(255,255,255,.045);border:1px solid var(--line2);color:var(--txt);border-radius:11px;
-    padding:10px 12px;width:100%;font-size:14px;font-family:inherit;transition:border-color .15s,box-shadow .15s}
-  input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(139,92,246,.25)}
-  select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2393a3b8' fill='none' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
-  input[type="checkbox"]{appearance:none;width:46px;height:26px;border-radius:99px;background:#243145;position:relative;cursor:pointer;transition:.2s;flex:none;padding:0;border:1px solid var(--line2);margin-top:4px}
-  input[type="checkbox"]::after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#8fa2bb;top:2.5px;left:3px;transition:.2s}
-  input[type="checkbox"]:checked{background:var(--grad);border-color:transparent}
-  input[type="checkbox"]:checked::after{transform:translateX(20px);background:#fff}
-  input[type="radio"]{accent-color:#8b5cf6;width:auto}
-
-  button.btn{background:var(--grad);color:#fff;border:0;border-radius:12px;padding:11px 18px;font-weight:650;cursor:pointer;margin-top:12px;
-    font-family:inherit;font-size:14px;box-shadow:0 6px 18px rgba(124,58,237,.35);transition:transform .12s,box-shadow .12s,opacity .12s}
-  button.btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 9px 22px rgba(124,58,237,.45)}
-  button.btn.secondary{background:rgba(255,255,255,.06);border:1px solid var(--line2);box-shadow:none;color:var(--txt)}
-  button.btn.secondary:hover:not(:disabled){background:rgba(255,255,255,.1);transform:none}
-  button.btn.danger{background:linear-gradient(90deg,#e11d48,#fb7185)}
-  button.btn:disabled{opacity:.45;cursor:wait;transform:none}
+  button.btn{background:var(--acc);color:var(--acc-ink);border:1px solid transparent;border-radius:var(--r-ctl);
+    padding:9px 14px;font-weight:500;cursor:pointer;margin-top:12px;font:inherit;font-size:13.5px;
+    transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease),opacity var(--dur) var(--ease)}
+  button.btn:hover:not(:disabled){background:#eeb254}
+  button.btn:active:not(:disabled){background:#d99b31}
+  button.btn.secondary{background:var(--ink-800);border-color:var(--hair-strong);color:var(--txt)}
+  button.btn.secondary:hover:not(:disabled){background:var(--ink-750);border-color:#3a424b}
+  button.btn.danger{background:transparent;border-color:rgba(208,88,79,.55);color:#e8857d}
+  button.btn.danger:hover:not(:disabled){background:rgba(208,88,79,.12)}
+  button.btn:disabled{opacity:.42;cursor:not-allowed}
   .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
   .row>div{flex:1;min-width:170px}
+  label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:10px;font-size:13px}
+  .cfgField label .dim{display:block;font-size:11px;color:var(--txt-3);margin-top:1px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 
-  table{width:100%;border-collapse:collapse;font-size:13.5px}
-  th{color:var(--dim);font-weight:600;text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;
-    padding:8px 10px;border-bottom:1px solid var(--line2);background:rgba(255,255,255,.025)}
-  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-  tr:hover td{background:rgba(255,255,255,.03)}
+  /* ---- tables ---- */
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{color:var(--txt-3);font-weight:500;text-align:left;font-size:12px;padding:6px 10px;
+    border-bottom:1px solid var(--hair-strong);background:transparent;position:sticky;top:0}
+  td{padding:8px 10px;border-bottom:1px solid var(--hair);vertical-align:top}
+  tr:hover td{background:var(--ink-850)}
+  td .btn{margin-top:0}
 
-  .chip{display:inline-flex;align-items:center;background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--txt);
-    border-radius:999px;padding:5px 7px 5px 13px;margin:3px;font-size:13px;cursor:pointer;transition:.15s}
-  .chip:hover{border-color:var(--acc)}
-  .chip.on{background:var(--grad);border-color:transparent;color:#fff;font-weight:600}
-  .chip .cnt{background:rgba(0,0,0,.28);border-radius:999px;padding:1px 8px;font-size:11.5px;margin-left:7px;font-weight:700}
-  .chip.on .cnt{background:rgba(255,255,255,.22)}
+  /* ---- chips ---- */
+  .chip{display:inline-flex;align-items:center;gap:6px;background:var(--ink-850);border:1px solid var(--hair);
+    color:var(--txt-2);border-radius:var(--r-ctl);padding:4px 6px 4px 10px;margin:2px;font-size:12.5px;
+    cursor:pointer;transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease),color var(--dur) var(--ease)}
+  .chip:hover{background:var(--ink-800);color:var(--txt);border-color:var(--hair-strong)}
+  .chip.on{background:var(--acc-dim);border-color:rgba(227,166,60,.5);color:var(--acc);font-weight:500}
+  .chip .cnt{background:rgba(0,0,0,.28);border-radius:5px;padding:0 5px;font-size:11px;color:var(--txt-3)}
+  .chip.on .cnt{background:rgba(227,166,60,.16);color:var(--acc)}
 
-  pre{background:#0a0f1a;border:1px solid var(--line);border-radius:13px;padding:14px;overflow:auto;max-height:420px;font-size:12.5px;white-space:pre-wrap}
-  .msg{padding:12px 14px;border-radius:13px}
-  .msg.err{background:rgba(244,63,94,.14);border:1px solid rgba(244,63,94,.45);color:#fecdd3}
-  .msg.ok{background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#bbf7d0}
-  .msg.info{background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35);color:#ddd6fe}
-  #globalMsg{position:fixed;right:18px;bottom:18px;z-index:60;max-width:min(460px,92vw);box-shadow:0 16px 38px rgba(0,0,0,.55);margin:0}
+  pre{background:var(--ink-950);border:1px solid var(--hair);border-radius:var(--r-ctl);padding:12px;
+    overflow:auto;max-height:420px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;color:var(--txt-2)}
+  .msg{padding:10px 12px;border-radius:var(--r-ctl);font-size:13px}
+  .msg.err{background:rgba(208,88,79,.1);border:1px solid rgba(208,88,79,.4);color:#f0b4ae}
+  .msg.ok{background:rgba(94,168,107,.1);border:1px solid rgba(94,168,107,.38);color:#bfe3c3}
+  .msg.info{background:var(--ink-850);border:1px solid var(--hair);color:var(--txt-2)}
+  #globalMsg{position:fixed;right:16px;bottom:16px;z-index:60;max-width:min(420px,92vw);margin:0}
   #globalMsg:not(.show){display:none!important}
-  #globalMsg.show{animation:toastIn .22s ease}
-  @keyframes toastIn{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
-
-  .drop{border:1.5px dashed rgba(139,92,246,.5);border-radius:16px;padding:34px;text-align:center;color:var(--dim);
-    background:radial-gradient(420px 170px at 50% 0%,rgba(139,92,246,.14),transparent);transition:.2s}
-  .drop.over{border-color:var(--acc2);color:var(--txt);background:radial-gradient(420px 170px at 50% 0%,rgba(34,211,238,.18),transparent)}
-  progress{width:100%;height:10px;margin-top:8px;appearance:none}
-  progress::-webkit-progress-bar{background:rgba(255,255,255,.07);border-radius:99px}
-  progress::-webkit-progress-value{background:var(--grad);border-radius:99px}
-  progress::-moz-progress-bar{background:var(--acc);border-radius:99px}
+  #globalMsg.show{animation:toastIn 160ms var(--ease)}
+  @keyframes toastIn{from{opacity:0}to{opacity:1}}
   .status-ok{color:var(--ok)} .status-bad{color:var(--err)}
+  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex:none;transform:translateY(-1px);margin-right:6px}
+  .dot-ok{background:var(--ok)} .dot-bad{background:var(--err)}
 
-  .srcpick{display:flex;gap:4px;flex-wrap:wrap;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:13px;padding:4px;width:fit-content;margin:12px 0}
-  .srcpick label{display:flex;gap:7px;align-items:center;color:var(--dim);font-size:13.5px;margin:0;cursor:pointer;
-    padding:8px 14px;border-radius:9px;text-transform:none;letter-spacing:0;font-weight:500;transition:.15s}
+  /* ---- dropzone ---- */
+  .drop{border:1px dashed var(--hair-strong);border-radius:var(--r-card);padding:24px;text-align:center;
+    color:var(--txt-3);background:var(--ink-850);
+    transition:border-color var(--dur) var(--ease),color var(--dur) var(--ease)}
+  .drop.over{border-color:var(--acc);color:var(--txt);background:var(--ink-800)}
+  progress{width:100%;height:6px;margin-top:8px;appearance:none;border-radius:99px;overflow:hidden;
+    background:var(--ink-750)}
+  progress::-webkit-progress-bar{background:var(--ink-750);border-radius:99px}
+  progress::-webkit-progress-value{background:var(--acc);border-radius:99px}
+  progress::-moz-progress-bar{background:var(--acc);border-radius:99px}
+
+  /* ---- source picker ---- */
+  .srcpick{display:flex;gap:2px;flex-wrap:wrap;background:var(--ink-850);border:1px solid var(--hair);
+    border-radius:var(--r-ctl);padding:2px;width:fit-content;margin:12px 0}
+  .srcpick label{display:flex;gap:6px;align-items:center;color:var(--txt-2);font-size:12.5px;margin:0;
+    cursor:pointer;padding:6px 12px;border-radius:6px;transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease)}
   .srcpick label:hover{color:var(--txt)}
-  .srcpick label:has(input:checked){background:var(--grad);color:#fff;font-weight:650}
-  .srcpick label:has(input:checked) span{color:#fff}
-  .srcpick input{accent-color:#fff;width:auto}
-  .srcpick label:has(input:disabled){opacity:.35;pointer-events:none}
+  .srcpick label:has(input:checked){background:var(--ink-700);color:var(--txt)}
+  .srcpick label:has(input:disabled){opacity:.4;pointer-events:none}
+  .srcpick input{position:absolute;opacity:0;width:1px;height:1px}
+  .srcpick label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:1px}
 
-  .smbentries{border:1px solid var(--line);border-radius:13px;max-height:260px;overflow:auto;background:rgba(255,255,255,.025)}
-  .smbentries div{display:flex;align-items:center;padding:8px 12px;cursor:pointer;font-size:13.5px;border-bottom:1px solid rgba(148,163,184,.08)}
-  .smbentries div:hover{background:rgba(255,255,255,.05)}
-  .smbentries div.sel{background:rgba(139,92,246,.22);color:#e9d5ff}
-  .smbentries .sz{margin-left:auto;color:var(--dim);flex:none}
-  .badge{display:inline-block;border-radius:6px;padding:1.5px 7px;font-size:10.5px;font-weight:750;letter-spacing:.05em;margin-right:9px;vertical-align:1px;flex:none;background:#334155;color:#cbd5e1}
-  .badge.bdir{background:rgba(245,158,11,.2);color:#fbbf24}
-  .badge.bx-pkg{background:rgba(139,92,246,.25);color:#c4b5fd}
-  .badge.bx-nsp,.badge.bx-xci{background:rgba(34,211,238,.18);color:#67e8f9}
-  .badge.bx-rap,.badge.bx-cia,.badge.bx-zip,.badge.bx-vpk{background:rgba(52,211,153,.16);color:#6ee7b7}
+  /* ---- browser ---- */
+  .browserbar{display:flex;align-items:center;gap:6px;margin:6px 0}
+  .btn-up{flex:none;width:30px;height:30px;border-radius:var(--r-ctl);border:1px solid var(--hair-strong);
+    background:var(--ink-800);color:var(--txt-2);cursor:pointer;font-size:14px;line-height:1;padding:0;
+    transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+  .btn-up:hover{background:var(--ink-750);border-color:#3a424b;color:var(--txt)}
+  .crumbs{flex:1;display:flex;align-items:center;gap:1px;flex-wrap:wrap;font-size:12px;min-height:30px;
+    border:1px solid var(--hair);border-radius:var(--r-ctl);padding:3px 8px;background:var(--ink-850)}
+  .crumbs button{background:none;border:0;color:var(--txt-2);cursor:pointer;font:inherit;padding:1px 4px;
+    border-radius:4px;transition:background-color var(--dur) var(--ease),color var(--dur) var(--ease)}
+  .crumbs button:hover{background:var(--ink-700);color:var(--txt)}
+  .crumbs .sep{color:var(--txt-3)}
+  .smbentries{border:1px solid var(--hair);border-radius:var(--r-ctl);max-height:260px;overflow:auto;background:var(--ink-850)}
+  .smbentries div{display:flex;align-items:center;padding:6px 10px;cursor:pointer;font-size:13px;
+    border-bottom:1px solid var(--hair);transition:background-color var(--dur) var(--ease)}
+  .smbentries div:last-child{border-bottom:0}
+  .smbentries div:hover{background:var(--ink-800)}
+  .smbentries div.sel{background:var(--acc-dim);color:var(--acc)}
+  .smbentries .sz{margin-left:auto;color:var(--txt-3);flex:none;font-size:12px}
+  .badge{display:inline-block;border-radius:4px;padding:0 5px;font-size:10.5px;margin-right:8px;
+    vertical-align:1px;flex:none;background:var(--ink-700);color:var(--txt-3);border:1px solid var(--hair)}
+  .badge.bdir{background:var(--ink-700);color:var(--txt-2)}
+  .badge.bx-pkg,.badge.bx-nsp,.badge.bx-xci,.badge.bx-rap,.badge.bx-cia,.badge.bx-zip,.badge.bx-vpk{
+    background:var(--ink-750);color:var(--txt-2)}
 
-  .modegrid{display:flex;flex-wrap:wrap;gap:6px;max-height:200px;overflow:auto;margin-top:6px;padding:2px}
-  .modechip{background:rgba(255,255,255,.045);border:1px solid var(--line2);color:var(--dim);border-radius:9px;
-    padding:7px 12px;font-size:13px;cursor:pointer;font-family:inherit;transition:.13s}
-  .modechip:hover{border-color:var(--acc);color:var(--txt)}
-  .modechip.on{background:var(--grad);color:#fff;border-color:transparent;font-weight:700;box-shadow:0 4px 14px rgba(124,58,237,.4)}
-  .modechip.cur{box-shadow:inset 0 0 0 1px var(--acc2)}
-  .modechip.on.cur{box-shadow:inset 0 0 0 1px rgba(255,255,255,.55)}
+  /* ---- resolution chips ---- */
+  .modegrid{display:flex;flex-wrap:wrap;gap:4px;max-height:200px;overflow:auto;margin-top:6px;padding:1px}
+  .modechip{background:var(--ink-850);border:1px solid var(--hair);color:var(--txt-2);border-radius:var(--r-ctl);
+    padding:5px 10px;font-size:12.5px;cursor:pointer;font:inherit;
+    transition:background-color var(--dur) var(--ease),border-color var(--dur) var(--ease),color var(--dur) var(--ease)}
+  .modechip:hover{background:var(--ink-800);border-color:var(--hair-strong);color:var(--txt)}
+  .modechip.on{background:var(--acc-dim);border-color:rgba(227,166,60,.5);color:var(--acc);font-weight:500}
+  .modechip.cur{border-color:var(--hair-strong)}
 
-  dialog{background:#101725;color:var(--txt);border:1px solid var(--line2);border-radius:18px;padding:22px;max-width:580px;width:92%;
-    box-shadow:0 26px 64px rgba(0,0,0,.6)}
-  dialog::backdrop{background:rgba(3,5,10,.7);backdrop-filter:blur(4px)}
-
-  label:has(>input[type="checkbox"]){display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:13.5px;font-weight:500}
-  .gamegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:12px;margin-top:10px}
-  .gamecard{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;transition:.15s}
-  .gamecard:hover{border-color:#46536a;transform:translateY(-2px)}
-  .gamecard.sel{border-color:var(--acc);box-shadow:0 0 0 2px rgba(139,92,246,.35)}
-  .gthumb{position:relative;height:118px;background:linear-gradient(135deg,#2e2450,#16202e)}
-  .ginit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:#6d7f9e}
+  /* ---- library grid: the content moment ---- */
+  .gamegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;margin-top:10px}
+  .gamecard{background:var(--ink-850);border:1px solid var(--hair);border-radius:var(--r-card);overflow:hidden;
+    cursor:pointer;transition:border-color var(--dur) var(--ease),background-color var(--dur) var(--ease)}
+  .gamecard:hover{border-color:var(--hair-strong);background:var(--ink-800)}
+  .gamecard.sel{border-color:var(--acc)}
+  .gthumb{position:relative;height:112px;background:var(--ink-800)}
+  .ginit{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:28px;font-weight:500;color:var(--ink-700)}
   .gthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  .gname{padding:8px 10px;font-size:12.5px;line-height:1.35;color:var(--txt);word-break:break-word}
-  .steps{display:flex;gap:6px;flex-wrap:wrap}
-  .step{padding:4px 12px;border-radius:999px;border:1px solid var(--line2);color:var(--dim);font-size:12.5px;font-weight:600}
-  .step.done{background:var(--grad);color:#fff;border-color:transparent}
-  .step.cur{border-color:var(--acc);color:#ffd35c}
-  .stepnum{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;
-    background:var(--grad);color:#fff;font-weight:800;font-size:13px;margin-bottom:8px}
-  .stepbody{border-left:2px solid var(--line2);padding-left:14px;margin-left:12px;margin-top:-26px;padding-top:2px}
-  .browserbar{display:flex;align-items:center;gap:8px;margin:6px 0}
-  .btn-up{flex:none;width:34px;height:34px;border-radius:9px;border:1px solid var(--line2);background:rgba(255,255,255,.06);
-    color:var(--txt);cursor:pointer;font-size:15px;line-height:1;padding:0}
-  .btn-up:hover{border-color:var(--acc)}
-  .crumbs{flex:1;display:flex;align-items:center;gap:2px;flex-wrap:wrap;font-size:13px;min-height:34px;
-    border:1px solid var(--line);border-radius:9px;padding:4px 8px;background:rgba(255,255,255,.03)}
-  .crumbs button{background:none;border:0;color:var(--acc2);cursor:pointer;font:inherit;padding:2px 3px;border-radius:5px}
-  .crumbs button:hover{background:rgba(139,92,246,.18)}
-  .crumbs .sep{color:var(--dim);opacity:.6}
-  .upd-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+  .gname{padding:6px 8px;font-size:12px;line-height:1.35;color:var(--txt-2);word-break:break-word}
+
+  /* ---- step markers (updates) ---- */
+  .stepnum{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+    border-radius:50%;background:var(--ink-750);border:1px solid var(--hair-strong);color:var(--txt-2);
+    font-size:11px;font-weight:500;margin-bottom:6px}
+  .stepbody{border-left:1px solid var(--hair);padding-left:14px;margin-left:9px;margin-top:-20px;padding-top:4px}
+  .upd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid var(--hair)}
   .upd-actions .btn{flex:1;min-width:220px;margin:0}
+
+  /* ---- dialogs ---- */
+  dialog{background:var(--ink-900);color:var(--txt);border:1px solid var(--hair-strong);
+    border-radius:var(--r-panel);padding:20px;max-width:560px;width:92%}
+  dialog::backdrop{background:rgba(6,8,10,.72)}
+  dialog h3{font-weight:600}
+
   @media (max-width:900px){
     body{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
-    header{grid-row:1;grid-column:1;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line)}
+    header{grid-row:1;grid-column:1;flex-direction:row;flex-wrap:wrap;align-items:center;
+      border-right:0;border-bottom:1px solid var(--hair)}
     header .btn{width:auto}
-    nav{grid-row:2;grid-column:1;flex-direction:row;overflow-x:auto;padding:10px 12px;position:static}
+    nav{grid-row:2;grid-column:1;flex-direction:row;gap:4px;overflow-x:auto;padding:6px 8px;position:static;
+      border-right:0;border-bottom:1px solid var(--hair)}
     nav button{width:auto;white-space:nowrap}
     nav button.on{box-shadow:none}
-    main{grid-row:3;grid-column:1;padding:16px 14px 44px}
+    main{grid-row:3;grid-column:1;padding:16px 14px 40px}
   }
 </style>
 </head>
 <body>
 <header>
-  <div><h1 data-i18n="app.title">🎮 Batocera Control</h1><div class="sub"><span id="connDot"></span><span id="connSummary">…</span></div></div>
+  <div><h1 data-i18n="app.title">Batocera Control</h1><div class="sub"><span id="connDot"></span><span id="connSummary">…</span></div></div>
   <div style="flex:1"></div>
   <div class="lang"><button id="langEn" onclick="setLang('en')">EN</button><button id="langPt" onclick="setLang('pt-BR')">PT-BR</button></div>
   <button class="btn secondary" id="btnTest" data-i18n="conn.test">Test SSH</button>
@@ -379,7 +419,7 @@
 
       <div class="upd-actions">
         <button class="btn" id="btnInstall" disabled data-i18n="upd.install">Install on selected game</button>
-        <button class="btn secondary" id="btnBatch" data-requires-box disabled data-i18n="upd.batchAll">Install ALL for this console (SMB)</button>
+        <button class="btn secondary" id="btnBatch" data-requires-box disabled data-i18n="upd.batchAll">Install all for this console</button>
       </div>
       <div id="batchBox" style="display:none;margin-top:10px">
         <progress id="batchProg" value="0" max="100"></progress>
@@ -482,8 +522,8 @@
 <script>
 const I18N={
 en:{
-  "app.title":"🎮 Batocera Control","conn.test":"Test SSH","conn.button":"Connection / SSH key",
-  "conn.summary":"{user}@{host}:{port} · auth={auth}","conn.tokenOn":" · app token active","conn.tokenOff":" · ⚠ no token (LAN only)",
+  "app.title":"Batocera Control","conn.test":"Test SSH","conn.button":"Connection / SSH key",
+  "conn.summary":"{user}@{host}:{port} · auth={auth}","conn.tokenOn":" · app token active","conn.tokenOff":" · LAN only, no token",
   "conn.title":"Connection to Batocera","conn.host":"Host/IP","conn.user":"User","conn.port":"Port","conn.auth":"Authentication",
   "conn.pubkey":"Public key (install on the box if key login fails)",
   "conn.password":"Password (key bootstrap, or permanent if auth=password)",
@@ -516,8 +556,8 @@ en:{
   "lib.titleId":"Title ID","lib.titleCol":"Title",
   "upd.title":"Install update / DLC (your file)",
   "upd.help":"Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.",
-  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console","upd.title2":"Install update / DLC","psn.note2":"Free title updates straight from Sony's servers by title ID (like Rusty-PSN). DLC is not available here (PSN store only).","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
-  "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcBox":"On the Batocera","upd.folderHint":"Expected folder:","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games (Sony)","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
+  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install all for this console","upd.title2":"Install update / DLC","psn.note2":"Free title updates straight from Sony's servers by title ID (like Rusty-PSN). DLC is not available here (PSN store only).","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
+  "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcBox":"On the Batocera","upd.folderHint":"Expected folder:","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
   "upd.install":"Install on selected game","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
   "upd.ncas":"NCAs in container: ","upd.badPkg":"unrecognized PKG header","upd.badContainer":"container: ",
@@ -527,11 +567,11 @@ en:{
   "smb.scanned":"{n} file(s) found on the share","smb.pickFirst":"pick a file in the browser first","smb.fetching":"fetching from SMB…",
   "hist.installs":"Update/DLC installations","hist.filter":"Filter history…","hist.events":"Events","hist.when":"When","hist.platform":"Platform","hist.file":"File","hist.status":"Status","hist.detail":"Detail","hist.type":"Type",
   "hist.none":"no installations yet","hist.rollback":"Rollback","hist.confirmRollback":"Remove the files copied by installation #{id}? Data already installed inside the emulator is not deleted.",
-  "err.network":"network failure on upload","ex.install":"Install","ex.uninstall":"Uninstall","ex.remove":"Remove","ex.refresh":"Refresh list","ex.updateAll":"Update all installed","ex.working":"working… (can take minutes)","ex.installed":"Installed","ex.notInstalled":"Not installed","ex.cloneNote":"Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.","ex.urlOverride":"Download URL (blank = official recipe URL)","ex.purgeData":"also delete songs/settings (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filter packages…","ex.installedPkgs":"Installed packages","ex.availablePkgs":"Available packages","ex.verify":"Re-verify extras (after a Batocera upgrade)","ex.showing":"showing {a} of {b} — refine the filter","ex.update":"Update","ex.updateAvailable":"Update available","ex.presetTitle":"Presets (own recipes)","ex.presetNote":"Curated AppImages installed by the manager under /userdata with a Ports launcher — no third-party repos, survives Batocera upgrades. Downloads run on the box with SHA-256 verification.","ex.songsPath":"Songs folder","ex.songsApply":"Apply songs location","ex.songsLocal":"On the box (local)","ex.songsTalos":"Talos share (roms/ports)","ex.songsCurrent":"Current:","ex.songsMoved":"existing songs moved","ex.appTitle":"Install an AppImage (own recipe)","ex.appNote":"Manager-owned install: the AppImage goes to /userdata/system/<name>/appimages/ with a Ports launcher — no third-party repos, survives Batocera upgrades. Download runs on the box, or upload the file here.","ex.appName":"App name","ex.appUrl":"AppImage URL (https)","ex.appFile":"…or upload an .AppImage file","ex.officialOnly":"Official repositories only — this manager never adds third-party repos (e.g. BUA), whose apps can be lost on Batocera major upgrades. Manager-owned recipes (Clone Hero, AppImage) are the persistent path."
+  "err.network":"network failure on upload","ex.install":"Install","ex.uninstall":"Uninstall","ex.remove":"Remove","ex.refresh":"Refresh list","ex.updateAll":"Update all installed","ex.working":"working… (can take minutes)","ex.installed":"Installed","ex.notInstalled":"Not installed","ex.cloneNote":"Official Linux build installed as a Port (wiki recipe): downloads on the box, extracts under roms/ports/CloneHero, songs in /userdata/system/.clonehero/Songs/. First launch needs mouse/keyboard for controller setup.","ex.urlOverride":"Download URL (blank = official recipe URL)","ex.purgeData":"also delete songs/settings (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filter packages…","ex.installedPkgs":"Installed packages","ex.availablePkgs":"Available packages","ex.verify":"Verify extras","ex.showing":"showing {a} of {b} — refine the filter","ex.update":"Update","ex.updateAvailable":"Update available","ex.presetTitle":"Presets (own recipes)","ex.presetNote":"Curated AppImages installed by the manager under /userdata with a Ports launcher — no third-party repos, survives Batocera upgrades. Downloads run on the box with SHA-256 verification.","ex.songsPath":"Songs folder","ex.songsApply":"Apply songs location","ex.songsLocal":"On the box (local)","ex.songsTalos":"Talos share (roms/ports)","ex.songsCurrent":"Current:","ex.songsMoved":"existing songs moved","ex.appTitle":"Install an AppImage (own recipe)","ex.appNote":"Manager-owned install: the AppImage goes to /userdata/system/<name>/appimages/ with a Ports launcher — no third-party repos, survives Batocera upgrades. Download runs on the box, or upload the file here.","ex.appName":"App name","ex.appUrl":"AppImage URL (https)","ex.appFile":"…or upload an .AppImage file","ex.officialOnly":"Official repositories only — this manager never adds third-party repos (e.g. BUA), whose apps can be lost on Batocera major upgrades. Manager-owned recipes (Clone Hero, AppImage) are the persistent path."
 },
 pt:{
-  "app.title":"🎮 Batocera Control","conn.test":"Testar SSH","conn.button":"Conexão / chave SSH",
-  "conn.summary":"{user}@{host}:{port} · auth={auth}","conn.tokenOn":" · token da app ativo","conn.tokenOff":" · ⚠ sem token (uso só na LAN)",
+  "app.title":"Batocera Control","conn.test":"Testar SSH","conn.button":"Conexão / chave SSH",
+  "conn.summary":"{user}@{host}:{port} · auth={auth}","conn.tokenOn":" · token da app ativo","conn.tokenOff":" · só na LAN, sem token",
   "conn.title":"Conexão com o Batocera","conn.host":"Host/IP","conn.user":"Usuário","conn.port":"Porta","conn.auth":"Autenticação",
   "conn.pubkey":"Chave pública (instale na caixa se o login com chave falhar)",
   "conn.password":"Senha (bootstrap da chave, ou permanente se auth=senha)",
@@ -564,7 +604,7 @@ pt:{
   "lib.titleId":"Title ID","lib.titleCol":"Título",
   "upd.title":"Instalar update / DLC (arquivo seu)",
   "upd.help":"Nada é baixado de terceiros: você fornece o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch); a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.",
-  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console","upd.title2":"Instalar update / DLC","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
+  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar todos deste console","upd.title2":"Instalar update / DLC","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
   "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.srcBox":"No próprio Batocera","upd.folderHint":"Pasta esperada:","upd.srcPsn":"Servidor de updates PSN (estilo Rusty-PSN)","upd.stepGame":"Jogo","upd.stepFile":"Arquivo","upd.stepInstall":"Instalar","upd.selGame":"Jogo selecionado","psn.downloadAll":"Baixar updates de todos os jogos de PS3 (Sony)","psn.downloadAllNote":"Para cada jogo de PS3 com Title ID conhecido: baixa todos os title updates dos servidores da Sony (SHA-1 conferido) pra roms/ps3_update/update/ no SMB. Nada é instalado na caixa.","psn.allDone":"{games} jogo(s) processado(s) · {files} arquivo(s) baixado(s) · {fail} com falha","psn.note":"Baixa PKGs de update gratuitos direto dos servidores oficiais da Sony pelo Title ID (como Rusty-PSN/PySN), salva uma cópia em roms/ps3_update/update/ no SMB e instala via RPCS3. DLC não vem por aqui (só pela PSN Store).","psn.search":"Buscar updates","psn.download":"Baixar","psn.version":"Versão","psn.size":"Tamanho","psn.fw":"FW mín.","psn.none":"Nenhum update encontrado nos servidores da Sony pra esse title ID (região errada ou jogo nunca atualizado).","psn.orderNote":"Updates de PS3 são incrementais: instale as versões em ordem crescente.","upd.drop":"Arraste o arquivo aqui ou",
   "upd.install":"Instalar no jogo selecionado","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
@@ -575,7 +615,7 @@ pt:{
   "smb.scanned":"{n} arquivo(s) encontrado(s) no share","smb.pickFirst":"selecione um arquivo no navegador primeiro","smb.fetching":"buscando do SMB…",
   "hist.installs":"Instalações de update/DLC","hist.filter":"Filtrar histórico…","hist.events":"Eventos","hist.when":"Quando","hist.platform":"Plataforma","hist.file":"Arquivo","hist.status":"Status","hist.detail":"Detalhe","hist.type":"Tipo",
   "hist.none":"nenhuma instalação ainda","hist.rollback":"Rollback","hist.confirmRollback":"Remover os arquivos copiados pela instalação #{id}? Dados já instalados dentro do emulador não são apagados.",
-  "err.network":"falha de rede no upload","ex.install":"Instalar","ex.uninstall":"Desinstalar","ex.remove":"Remover","ex.refresh":"Atualizar lista","ex.updateAll":"Atualizar todos os instalados","ex.working":"trabalhando… (pode levar minutos)","ex.installed":"Instalado","ex.notInstalled":"Não instalado","ex.cloneNote":"Build Linux oficial instalada como Port (receita da wiki): baixa na caixa, extrai em roms/ports/CloneHero, músicas em /userdata/system/.clonehero/Songs/. A primeira abertura pede mouse/teclado pro setup do controle.","ex.urlOverride":"URL de download (vazio = URL oficial da receita)","ex.purgeData":"apagar também músicas/config (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filtrar pacotes…","ex.installedPkgs":"Pacotes instalados","ex.availablePkgs":"Pacotes disponíveis","ex.verify":"Reverificar extras (após atualizar o Batocera)","ex.showing":"mostrando {a} de {b} — refine o filtro","ex.update":"Atualizar","ex.updateAvailable":"Atualização disponível","ex.presetTitle":"Presets (receitas próprias)","ex.presetNote":"AppImages curados instalados pelo manager em /userdata com launcher em Ports — sem repos de terceiros, sobrevivem a updates do Batocera. Downloads rodam na caixa com verificação SHA-256.","ex.songsPath":"Pasta das músicas","ex.songsApply":"Aplicar local das músicas","ex.songsLocal":"Na caixa (local)","ex.songsTalos":"Share do Talos (roms/ports)","ex.songsCurrent":"Atual:","ex.songsMoved":"músicas existentes movidas","ex.appTitle":"Instalar um AppImage (receita própria)","ex.appNote":"Instalação do manager: o AppImage vai pra /userdata/system/<name>/appimages/ com launcher em Ports — sem repos de terceiros, sobrevive a updates do Batocera. Download roda na caixa, ou envie o arquivo aqui.","ex.appName":"Nome do app","ex.appUrl":"URL do AppImage (https)","ex.appFile":"…ou envie um arquivo .AppImage","ex.officialOnly":"Só repositórios oficiais — este manager nunca adiciona repos de terceiros (ex.: BUA), cujos apps podem se perder em updates maiores do Batocera. Receitas próprias (Clone Hero, AppImage) são o caminho persistente."
+  "err.network":"falha de rede no upload","ex.install":"Instalar","ex.uninstall":"Desinstalar","ex.remove":"Remover","ex.refresh":"Atualizar lista","ex.updateAll":"Atualizar todos os instalados","ex.working":"trabalhando… (pode levar minutos)","ex.installed":"Instalado","ex.notInstalled":"Não instalado","ex.cloneNote":"Build Linux oficial instalada como Port (receita da wiki): baixa na caixa, extrai em roms/ports/CloneHero, músicas em /userdata/system/.clonehero/Songs/. A primeira abertura pede mouse/teclado pro setup do controle.","ex.urlOverride":"URL de download (vazio = URL oficial da receita)","ex.purgeData":"apagar também músicas/config (.clonehero)","ex.storeTitle":"Content Downloader (batocera-store)","ex.filter":"Filtrar pacotes…","ex.installedPkgs":"Pacotes instalados","ex.availablePkgs":"Pacotes disponíveis","ex.verify":"Verificar extras","ex.showing":"mostrando {a} de {b} — refine o filtro","ex.update":"Atualizar","ex.updateAvailable":"Atualização disponível","ex.presetTitle":"Presets (receitas próprias)","ex.presetNote":"AppImages curados instalados pelo manager em /userdata com launcher em Ports — sem repos de terceiros, sobrevivem a updates do Batocera. Downloads rodam na caixa com verificação SHA-256.","ex.songsPath":"Pasta das músicas","ex.songsApply":"Aplicar local das músicas","ex.songsLocal":"Na caixa (local)","ex.songsTalos":"Share do Talos (roms/ports)","ex.songsCurrent":"Atual:","ex.songsMoved":"músicas existentes movidas","ex.appTitle":"Instalar um AppImage (receita própria)","ex.appNote":"Instalação do manager: o AppImage vai pra /userdata/system/<name>/appimages/ com launcher em Ports — sem repos de terceiros, sobrevive a updates do Batocera. Download roda na caixa, ou envie o arquivo aqui.","ex.appName":"Nome do app","ex.appUrl":"URL do AppImage (https)","ex.appFile":"…ou envie um arquivo .AppImage","ex.officialOnly":"Só repositórios oficiais — este manager nunca adiciona repos de terceiros (ex.: BUA), cujos apps podem se perder em updates maiores do Batocera. Receitas próprias (Clone Hero, AppImage) são o caminho persistente."
 }};
 let LANG=localStorage.getItem('bcLang')||'en';
 const t=(k,vars={})=>{let s=(I18N[LANG]||I18N[LANG.split('-')[0]]||{})[k]||I18N.en[k]||k;for(const[key,val]of Object.entries(vars))s=s.split('{'+key+'}').join(val);return s;};
@@ -1003,7 +1043,7 @@ async function loadPlatforms(){
   if(prev&&list.some(p=>p.v===prev))sel.value=prev;
   if(!sel.value&&sel.options.length)sel.selectedIndex=0;
   const hint=$('#updFolderHint');
-  if(hint)hint.innerHTML=`📁 ${esc(t('upd.folderHint'))} <b>${esc(platformFolder(sel.value))}/update</b> · dlc: <b>${esc(platformFolder(sel.value))}/dlc</b>`;
+  if(hint)hint.innerHTML=`${esc(t('upd.folderHint'))} <b>${esc(platformFolder(sel.value))}/update</b> · dlc: <b>${esc(platformFolder(sel.value))}/dlc</b>`;
   loadTargets();
 }
 async function loadTargets(){
@@ -1011,7 +1051,7 @@ async function loadTargets(){
   const sel=$('#upTarget');
   sel.innerHTML='<option value="">'+esc(t('upd.targetManual'))+'</option>';
   const hint=$('#updFolderHint');
-  if(hint)hint.innerHTML=`📁 ${esc(t('upd.folderHint'))} <b>${esc(platformFolder(platform))}/update</b> · dlc: <b>${esc(platformFolder(platform))}/dlc</b>`;
+  if(hint)hint.innerHTML=`${esc(t('upd.folderHint'))} <b>${esc(platformFolder(platform))}/update</b> · dlc: <b>${esc(platformFolder(platform))}/dlc</b>`;
   try{
     const r=await api('/api/install-targets?platform='+encodeURIComponent(platform));
     const items=[...r.targets].sort((a,b)=>
@@ -1022,7 +1062,7 @@ async function loadTargets(){
       o.value=tg.title_id||'';
       o.dataset.name=tg.name;o.dataset.title=tg.title_id||'';
       const shown=tg.name.replace(/[™®©]/g,'').trim();
-      o.textContent=shown+(tg.title_id?' · '+tg.title_id:'')+(tg.source==='installed'?' ✓':'');
+      o.textContent=shown+(tg.title_id?' · '+tg.title_id:'')+(tg.source==='installed'?' (installed)':'');
       sel.appendChild(o);
     }
     if(platform==='rpcs3')fillMissingPs3Ids(items);
@@ -1339,7 +1379,7 @@ function renderPresets(all){
     const isClone=p.slug==='clonehero';
     const desc=(p.description&&p.description[LANG.split('-')[0]])||(p.description&&p.description.en)||'';
     const size=p.size?` · ${fmtSize(p.size)}`:'';
-    const gear=isClone?`<button class="btn secondary" style="margin:0 6px 0 0;padding:6px 10px" data-clone-gear="1" title="${esc(t('ex.songsPath'))}" ${dis}>⚙</button>`:'';
+    const gear=isClone?`<button class="btn secondary" style="margin:0 6px 0 0;padding:6px 10px" data-clone-gear="1" title="${esc(t('ex.songsPath'))}" ${dis} aria-label="settings" style="margin:0;padding:8px;display:inline-flex;align-items:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.4.5.68.93.68H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.32z"/></svg></button>`:'';
     const upd=p.update_available?`<button class="btn" style="margin:0 6px 0 0;padding:6px 14px" data-preset-update="${esc(p.slug)}" ${dis}>${esc(t('ex.update'))}</button>`:'';
     let mainBtn;
     if(isClone){
@@ -1351,7 +1391,7 @@ function renderPresets(all){
         ? upd+`<button class="btn secondary" style="margin:0;padding:4px 10px" data-preset-remove="${esc(p.slug)}" ${dis}>${esc(t('ex.uninstall'))}</button>`
         : `<button class="btn" style="margin:0;padding:6px 14px" data-preset-install="${esc(p.slug)}" ${dis}>${esc(t('ex.install'))}</button>`;
     }
-    return `<tr><td><b>${esc(p.title)}</b> ${p.installed?'<span class="status-ok">●</span>':''} <span class="dim">${esc(p.version||'')}${size}</span>${p.update_available?` <span class="status-ok">${esc(t('ex.updateAvailable'))}: ${esc(p.latest_version||'')}</span>`:''}<br><span class="dim">${esc(desc)}</span>${p.installed&&p.dest?`<br><span class="dim">${esc(p.dest)}</span>`:''}</td><td style="text-align:right;white-space:nowrap">${mainBtn}</td></tr>`+(isClone?gearRow(p):'');
+    return `<tr><td><b>${esc(p.title)}</b> ${p.installed?'<span class="dot dot-ok"></span>':''} <span class="dim">${esc(p.version||'')}${size}</span>${p.update_available?` <span class="status-ok">${esc(t('ex.updateAvailable'))}: ${esc(p.latest_version||'')}</span>`:''}<br><span class="dim">${esc(desc)}</span>${p.installed&&p.dest?`<br><span class="dim">${esc(p.dest)}</span>`:''}</td><td style="text-align:right;white-space:nowrap">${mainBtn}</td></tr>`+(isClone?gearRow(p):'');
   }).join('')+'</table>':'<span class="dim">—</span>';
   document.querySelectorAll('[data-preset-install]').forEach(b=>b.onclick=()=>presetInstall(b.dataset.presetInstall));
   document.querySelectorAll('[data-preset-update]').forEach(b=>b.onclick=()=>presetUpdate(b.dataset.presetUpdate));
@@ -1428,7 +1468,7 @@ $('#btnExtraVerify').onclick=async()=>{
   const box=$('#exVerifyResults');box.innerHTML='<span class="dim">'+esc(t('ex.working'))+'</span>';
   try{
     const r=await api('/api/extras/verify');
-    box.innerHTML=r.checks.map(c=>`<div>${c.ok?'<span class="status-ok">✓</span>':'<span class="status-bad">✗</span>'} ${esc(c.label)}${c.detail?` <span class="dim">${esc(c.detail)}</span>`:''}</div>`).join('')||'<span class="dim">—</span>';
+    box.innerHTML=r.checks.map(c=>`<div style="display:flex;gap:8px;align-items:baseline"><span class="dot ${c.ok?'dot-ok':'dot-bad'}"></span><span>${esc(c.label)}</span>${c.detail?`<span class="dim">${esc(c.detail)}</span>`:''}</div>`).join('')||'<span class="dim">—</span>';
   }catch(e){box.innerHTML='<span class="status-bad">'+esc(e.message)+'</span>';}
 };
 async function loadStore(q=''){
