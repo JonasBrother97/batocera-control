@@ -1700,10 +1700,12 @@ def extras_catalog():
                 pass
         presets.append({**p, "installed": ok, "dest": dest,
                         "latest_version": latest_tag, "update_available": upd})
+    ch_state = _clonehero_state()
     presets.append({
         "slug": "clonehero", "kind": "recipe", "title": "Clone Hero",
-        "version": recipe["version"],
-        "installed": rc == 0 and "YES" in out,
+        "version": ch_state["version"] or recipe["version"],
+        "installed": ch_state["installed"],
+        "detected": ch_state,
         "dest": recipe["binary"], "songs_location": songs_location,
         "latest_version": clone_latest, "update_available": clone_update,
         "size": 0,
@@ -1754,12 +1756,13 @@ curl -fsSL -o clonehero-linux.tar {_shell_quote(url)} || wget -q -O clonehero-li
                    f'[ "$ACTUAL" = "{pinned}" ] || {{ echo "SHA1_MISMATCH $ACTUAL"; exit 3; }}\n')
     script += f"""
 tar -xf clonehero-linux.tar -C {_shell_quote(install_dir)}
-chmod +x {_shell_quote(recipe['binary'])}
+CH=$(find {_shell_quote(install_dir)} -maxdepth 4 -type f -name clonehero | head -1)
+[ -n "$CH" ] && chmod +x "$CH"
 rmdir {_shell_quote(songs_dir)} 2>/dev/null || true
 ln -sfn {_shell_quote(install_dir + "/Songs")} {_shell_quote(songs_dir)}
-test -x {_shell_quote(recipe['binary'])} && echo BINARY_OK
+[ -n "$CH" ] && [ -x "$CH" ] && echo "BINARY_OK $CH"
 echo "ACTUAL_SHA1=$(sha1sum clonehero-linux.tar | cut -d' ' -f1)"
-ldd {_shell_quote(recipe['binary'])} 2>/dev/null | grep "not found" || echo LIBS_OK
+[ -n "$CH" ] && ldd "$CH" 2>/dev/null | grep "not found" || echo LIBS_OK
 echo INSTALL_DONE
 """
     rc, out, err = ssh(script, timeout=1200)
@@ -1767,14 +1770,19 @@ echo INSTALL_DONE
     m = re.search(r"ACTUAL_SHA1=([0-9a-f]{40})", combined)
     actual_sha1 = m.group(1) if m else ""
     launcher = ""
+    binary = ""
     if rc == 0 and "INSTALL_DONE" in combined:
-        launcher = _write_launcher(recipe["launcher"], recipe["binary"], cfg)
+        state = _clonehero_state()
+        binary = state["binary"]
+    if binary:
+        launcher = _write_launcher(recipe["launcher"], binary, cfg)
     paths = [install_dir] + ([launcher] if launcher else [])
-    if rc != 0 or "INSTALL_DONE" not in combined:
+    if rc != 0 or "INSTALL_DONE" not in combined or not binary:
         store.add_extra(kind="recipe", name="clonehero", version=recipe["version"],
                         sha256=actual_sha1, detail=combined[-1200:], paths=paths,
                         status="failed")
-        raise HTTPException(502, f"Clone Hero install failed: {combined[-400:]}")
+        raise HTTPException(502, "Clone Hero install failed: binary not found after "
+                                 f"extracting the tarball. {combined[-300:]}")
     libs_ok = "LIBS_OK" in combined
     extra_id = store.add_extra(
         kind="recipe", name="clonehero", version=recipe["version"], sha256=actual_sha1,
@@ -1953,7 +1961,11 @@ def _appimage_launcher_script(dest: str, cfg: dict | None = None) -> str:
 
 def _launcher_name(slug: str) -> str:
     preset = next((p for p in extras_mod.PRESET_APPIMAGES if p["slug"] == slug), None)
-    return preset["launcher"] if preset else f"{slug}.sh"
+    if preset:
+        return preset["launcher"]
+    if slug == "clonehero":
+        return "CloneHero.sh"
+    return f"{slug}.sh"
 
 
 def _preset_target(slug: str, filename: str) -> tuple[dict, str, str]:
@@ -2057,7 +2069,8 @@ class PresetConfigIn(BaseModel):
 
 def _preset_binary(slug: str, cfg: dict) -> str:
     if slug == "clonehero":
-        return extras_mod.clonehero_recipe()["binary"]
+        state = _clonehero_state()
+        return state["binary"] or extras_mod.clonehero_recipe()["binary"]
     preset = next((p for p in extras_mod.PRESET_APPIMAGES if p["slug"] == slug), None)
     name = preset["asset"] if preset else f"{slug}.AppImage"
     return f"{cfg['dir']}/{name}"
@@ -2070,6 +2083,41 @@ def _safe_path(path: str) -> bool:
 
 
 _presets_migrated = False
+
+
+def _clonehero_state() -> dict:
+    """Locate Clone Hero however it was installed (our tar, manual copy...)."""
+    recipe = extras_mod.clonehero_recipe()
+    cfg = presets.config("clonehero")
+    candidates = [cfg["dir"], recipe["install_dir"], paths.get("system") + "/clonehero",
+                  paths.get("roms") + "/ports/CloneHero"]
+    seen, binary, root = set(), "", ""
+    for base in candidates:
+        if not base or base in seen:
+            continue
+        seen.add(base)
+        rc, out, _ = ssh(
+            f"find {_shell_quote(base)} -maxdepth 4 -type f -name clonehero "
+            f"-perm -u+x 2>/dev/null | head -1", timeout=30)
+        if rc == 0 and out.strip():
+            binary = out.strip()
+            root = base
+            break
+    version = ""
+    if binary:
+        vdir = binary.rsplit("/", 1)[0] + "/clonehero_Data/version.json"
+        rcv, outv, _ = ssh(f"cat {_shell_quote(vdir)} 2>/dev/null | head -c 400", timeout=15)
+        if rcv == 0:
+            try:
+                version = (json.loads(outv) or {}).get("version", "") or ""
+            except Exception:
+                m = re.search(r'"version"\s*:\s*"([^"]+)"', outv)
+                version = m.group(1) if m else outv.strip()[:40]
+    songs = paths.get("system") + "/.clonehero/Songs"
+    rcs, outs, _ = ssh(f"ls -1 {_shell_quote(songs)} 2>/dev/null | wc -l", timeout=15)
+    songs_count = int(outs.strip()) if rcs == 0 and outs.strip().isdigit() else 0
+    return {"binary": binary, "root": root, "installed": bool(binary),
+            "version": version, "songs_dir": songs, "songs_count": songs_count}
 
 
 def _migrate_presets_once() -> None:
@@ -2098,9 +2146,14 @@ def preset_config_get(slug: str = ""):
     for s in slugs:
         cfg = presets.config(s)
         cfg["binary"] = _preset_binary(s, cfg)
+        if s == "clonehero":
+            ch = _clonehero_state()
+            cfg["detected"] = ch
+            if ch["installed"]:
+                cfg["binary"] = ch["binary"]
         cfg["launcher_effective"] = presets.launcher_path(s, cfg, _launcher_name(s))
         rc, _, _ = ssh(f"test -x {_shell_quote(cfg['binary'])} && echo YES", timeout=15)
-        cfg["installed"] = rc == 0
+        cfg["installed"] = rc == 0 or bool((cfg.get("detected") or {}).get("installed"))
         if s == "clonehero":
             rcs, outs, _ = ssh("readlink -f " + _shell_quote(paths.get("system") + "/.clonehero/Songs") + " 2>/dev/null", timeout=15)
             cfg["songs_location"] = outs.strip() if rcs == 0 else ""
@@ -2336,12 +2389,16 @@ def extras_verify():
         checks.append({"label": label, "ok": rc2 == 0 and "MISSING" not in detail,
                        "detail": detail[-200:]})
 
-    run("Clone Hero binary", f"test -x {recipe['binary']} && echo OK")
-    run("Clone Hero launcher", f"test -f {recipe['launcher']} && echo OK")
-    run("Clone Hero shared libraries",
-        f"test -x {recipe['binary']} && {{ ldd {recipe['binary']} 2>/dev/null | grep 'not found' && echo MISSING || echo OK; }} || echo MISSING")
-    run("Songs folder (Talos via roms/ports)",
-        f"test -d /userdata/roms/ports/CloneHero/Songs && echo OK")
+    _ch = _clonehero_state()
+    checks.append({"label": "Clone Hero binary", "ok": _ch["installed"],
+                   "detail": _ch["binary"] or "not found"})
+    run("Clone Hero launcher",
+        f"test -f {_shell_quote(recipe['launcher']) if recipe['launcher'] else '/nonexistent'} && echo OK")
+    if _ch["installed"]:
+        run("Clone Hero shared libraries",
+            "ldd " + _shell_quote(_ch["binary"]) + " 2>/dev/null | grep 'not found' "
+            "&& echo MISSING || echo OK")
+    run("Songs folder", f"test -d {_shell_quote(recipe['songs_dir'])} && echo OK")
     run("Content Downloader (batocera-store)",
         "batocera-store list-repositories >/dev/null 2>&1 && echo OK")
     for rec in store.list_extras(200):
