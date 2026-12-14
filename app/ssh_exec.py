@@ -93,8 +93,21 @@ def scp_upload(conn: Connection, local: Path, remote: str, timeout: int = 1800) 
         raise RuntimeError(f"scp failed: {proc.stderr.strip()[-500:]}")
 
 
+def scp_download(conn: Connection, remote: str, local: Path, timeout: int = 1800) -> None:
+    priv, _ = ensure_keypair()
+    local.parent.mkdir(parents=True, exist_ok=True)
+    args = ["scp", "-P", str(conn.port),
+            "-o", "BatchMode=yes",
+            "-o", "StrictHostKeyChecking=accept-new",
+            "-o", f"UserKnownHostsFile={SSH_DIR / 'known_hosts'}",
+            "-i", str(priv), "-o", "IdentitiesOnly=yes",
+            f"{conn.user}@{conn.host}:{remote}", str(local)]
+    proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    if proc.returncode != 0:
+        raise RuntimeError(f"scp download failed: {proc.stderr.strip()[-500:]}")
+
+
 def install_public_key(conn: Connection) -> str:
-    """One-time bootstrap: install our public key using password auth."""
     _, pub = ensure_keypair()
     pubkey = pub.read_text().strip()
     # Batocera 44: dropbear reads /userdata/system/.ssh/authorized_keys

@@ -49,7 +49,7 @@ def make_sfo(pairs: dict[str, str]) -> bytes:
     for k in keys:
         v = pairs[k].encode() + b"\x00"
         key_rel = len(key_table)
-        index += struct.pack("<HHIII", key_rel, 0x0404, len(v), len(v), cur)
+        index += struct.pack("<HHIII", key_rel, 0x0204, len(v), len(v), cur)
         key_table += k.encode() + b"\x00"
         data_table += v
         cur += len(v)

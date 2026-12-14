@@ -178,6 +178,15 @@
   .stepnum{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;
     background:var(--grad);color:#fff;font-weight:800;font-size:13px;margin-bottom:8px}
   .stepbody{border-left:2px solid var(--line2);padding-left:14px;margin-left:12px;margin-top:-26px;padding-top:2px}
+  .browserbar{display:flex;align-items:center;gap:8px;margin:6px 0}
+  .btn-up{flex:none;width:34px;height:34px;border-radius:9px;border:1px solid var(--line2);background:rgba(255,255,255,.06);
+    color:var(--txt);cursor:pointer;font-size:15px;line-height:1;padding:0}
+  .btn-up:hover{border-color:var(--acc)}
+  .crumbs{flex:1;display:flex;align-items:center;gap:2px;flex-wrap:wrap;font-size:13px;min-height:34px;
+    border:1px solid var(--line);border-radius:9px;padding:4px 8px;background:rgba(255,255,255,.03)}
+  .crumbs button{background:none;border:0;color:var(--acc2);cursor:pointer;font:inherit;padding:2px 3px;border-radius:5px}
+  .crumbs button:hover{background:rgba(139,92,246,.18)}
+  .crumbs .sep{color:var(--dim);opacity:.6}
   .upd-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
   .upd-actions .btn{flex:1;min-width:220px;margin:0}
   @media (max-width:900px){
@@ -320,28 +329,21 @@
       <div class="stepbody">
         <div class="row">
           <div><label data-i18n="upd.platform">Platform / emulator</label>
-            <select id="upPlatform">
-              <option value="rpcs3">PS3 — RPCS3</option>
-              <option value="switch-eden">Switch — Eden</option>
-              <option value="ps4">PS4 — shadPS4</option>
-              <option value="xbox360">Xbox 360 — Xenia</option>
-              <option value="wiiu">Wii U — Cemu</option>
-              <option value="psvita">PS Vita — Vita3K</option>
-              <option value="3ds">3DS — Azahar</option>
-              <option value="psp">PSP — PPSSPP</option>
-            </select></div>
+            <select id="upPlatform"></select></div>
           <div style="flex:2"><label data-i18n="upd.targetGame">Game</label>
             <select id="upTarget"><option value="">—</option></select></div>
         </div>
         <div id="selGameInfo" class="dim" style="margin-top:6px"></div>
+        <div id="updFolderHint" class="dim" style="margin-top:4px"></div>
       </div>
 
       <div class="stepnum" style="margin-top:16px">2</div>
       <div class="stepbody">
         <div class="srcpick" style="margin-top:0">
           <label><input type="radio" name="upSource" value="upload" checked> <span data-i18n="upd.srcUpload">Upload from this computer</span></label>
-          <label><input type="radio" name="upSource" value="smb"> <span data-i18n="upd.srcSmb">SMB share</span></label>
-          <label><input type="radio" name="upSource" value="psn"> <span data-i18n="upd.srcPsn">PSN (Sony servers)</span></label>
+          <label><input type="radio" name="upSource" value="box"> <span data-i18n="upd.srcBox">On the Batocera</span></label>
+          <label><input type="radio" name="upSource" value="smb"> <span data-i18n="upd.srcSmb">SMB</span></label>
+          <label><input type="radio" name="upSource" value="psn"> <span data-i18n="upd.srcPsn">PSN (Sony)</span></label>
         </div>
 
         <div id="srcUpload">
@@ -350,22 +352,16 @@
           <progress id="upProg" value="0" max="100" style="display:none"></progress>
         </div>
 
-        <div id="srcSmb" style="display:none">
-          <div id="smbStatus" class="dim">…</div>
-          <div id="smbSources" class="dim"></div>
-          <div class="row" style="margin-top:8px">
-            <div style="flex:2"><select id="smbScanSel"><option value="">—</option></select></div>
-            <div style="flex:0"><button class="btn secondary" id="btnSmbScan" data-i18n="smb.scan">Scan</button></div>
+        <div id="srcBrowse" style="display:none">
+          <div class="browserbar">
+            <button class="btn-up" id="btnBrowseUp" title="up">↑</button>
+            <div class="crumbs" id="browseCrumbs"></div>
+            <button class="btn secondary" id="btnBrowseScan" style="margin:0;padding:6px 12px" data-i18n="smb.scan">Scan</button>
           </div>
-          <div class="row" style="margin-top:6px">
-            <div><input id="smbPathInput" placeholder="roms/switch_update"></div>
-            <div style="flex:0"><button class="btn secondary" id="btnSmbGo" data-i18n="smb.open">Open</button></div>
-            <div style="flex:0"><button class="btn secondary" id="btnSmbUp" data-i18n="smb.up">Up</button></div>
-          </div>
-          <div class="smbentries" id="smbEntries" style="margin-top:8px"></div>
+          <div class="smbentries" id="smbEntries"></div>
           <div class="row" style="margin-top:8px;align-items:end">
             <div style="flex:2"><input id="smbSelected" readonly placeholder="—"></div>
-            <div style="flex:0"><button class="btn secondary" id="btnSmbFetch" data-i18n="smb.fetch">Fetch from SMB</button></div>
+            <div style="flex:0"><button class="btn secondary" id="btnSmbFetch" data-i18n="smb.fetch">Use this file</button></div>
           </div>
         </div>
 
@@ -520,8 +516,8 @@ en:{
   "lib.titleId":"Title ID","lib.titleCol":"Title",
   "upd.title":"Install update / DLC (your file)",
   "upd.help":"Nothing is downloaded from third parties: you provide the file (.pkg/.rap for PS3 or .nsp/.xci for Switch); the app validates it, installs it on the box and records it in history with rollback of the copied files.",
-  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console (SMB)","upd.title2":"Install update / DLC","psn.note2":"Free title updates straight from Sony's servers by title ID (like Rusty-PSN). DLC is not available here (PSN store only).","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
-  "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games (Sony)","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
+  "upd.platform":"Platform / emulator","upd.titleId":"Title ID (auto-detected; confirm if needed)","upd.game":"Game (optional, for history)","upd.targetGame":"Game","upd.targetFilter":"Filter games…","upd.targetManual":"(manual / auto-detect)","upd.noTitleId":"(no title ID)","upd.batchAll":"Install ALL for this console","upd.title2":"Install update / DLC","psn.note2":"Free title updates straight from Sony's servers by title ID (like Rusty-PSN). DLC is not available here (PSN store only).","upd.batchConfirm":"Install ALL update/DLC files found on the SMB share under this console's folder ({platform})? Runs sequentially in the background.","upd.batchRunning":"{done}/{total} files — current: {current}","upd.batchDone":"Batch finished: {ok} installed, {skip} skipped (already installed), {fail} failed",
+  "upd.srcUpload":"Upload from this computer","upd.srcSmb":"SMB share","upd.srcBox":"On the Batocera","upd.folderHint":"Expected folder:","upd.srcPsn":"PSN update server (Rusty-PSN style)","upd.stepGame":"Game","upd.stepFile":"File","upd.stepInstall":"Install","upd.selGame":"Selected game","psn.downloadAll":"Download updates for all PS3 games (Sony)","psn.downloadAllNote":"For every PS3 game with a known Title ID: download all its title updates from Sony's servers (SHA-1 verified) into roms/ps3_update/update/ on the SMB share. Nothing is installed on the box.","psn.allDone":"{games} game(s) processed · {files} file(s) downloaded · {fail} failed","psn.note":"Downloads free title-update PKGs directly from Sony's official servers by Title ID (like Rusty-PSN/PySN), saves a copy to roms/ps3_update/update/ on the SMB share, and installs via RPCS3. DLC is not available this way (PSN store only).","psn.search":"Search updates","psn.download":"Download","psn.version":"Version","psn.size":"Size","psn.fw":"Min FW","psn.none":"No updates found on Sony's servers for this title ID (wrong region or game never updated).","psn.orderNote":"PS3 updates are incremental: install versions in ascending order.","upd.drop":"Drag the file here or",
   "upd.install":"Install on selected game","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
   "upd.ncas":"NCAs in container: ","upd.badPkg":"unrecognized PKG header","upd.badContainer":"container: ",
@@ -568,8 +564,8 @@ pt:{
   "lib.titleId":"Title ID","lib.titleCol":"Título",
   "upd.title":"Instalar update / DLC (arquivo seu)",
   "upd.help":"Nada é baixado de terceiros: você fornece o arquivo (.pkg/.rap do PS3 ou .nsp/.xci do Switch); a app valida, instala na caixa e registra no histórico com rollback dos arquivos copiados.",
-  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console (SMB)","upd.title2":"Instalar update / DLC","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
-  "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.srcPsn":"Servidor de updates PSN (estilo Rusty-PSN)","upd.stepGame":"Jogo","upd.stepFile":"Arquivo","upd.stepInstall":"Instalar","upd.selGame":"Jogo selecionado","psn.downloadAll":"Baixar updates de todos os jogos de PS3 (Sony)","psn.downloadAllNote":"Para cada jogo de PS3 com Title ID conhecido: baixa todos os title updates dos servidores da Sony (SHA-1 conferido) pra roms/ps3_update/update/ no SMB. Nada é instalado na caixa.","psn.allDone":"{games} jogo(s) processado(s) · {files} arquivo(s) baixado(s) · {fail} com falha","psn.note":"Baixa PKGs de update gratuitos direto dos servidores oficiais da Sony pelo Title ID (como Rusty-PSN/PySN), salva uma cópia em roms/ps3_update/update/ no SMB e instala via RPCS3. DLC não vem por aqui (só pela PSN Store).","psn.search":"Buscar updates","psn.download":"Baixar","psn.version":"Versão","psn.size":"Tamanho","psn.fw":"FW mín.","psn.none":"Nenhum update encontrado nos servidores da Sony pra esse title ID (região errada ou jogo nunca atualizado).","psn.orderNote":"Updates de PS3 são incrementais: instale as versões em ordem crescente.","upd.drop":"Arraste o arquivo aqui ou",
+  "upd.platform":"Plataforma / emulador","upd.titleId":"Title ID (auto-detectado; confirme se necessário)","upd.game":"Jogo (opcional, p/ histórico)","upd.targetGame":"Jogo","upd.targetFilter":"Filtrar jogos…","upd.targetManual":"(manual / auto-detectado)","upd.noTitleId":"(sem title ID)","upd.batchAll":"Instalar TODOS deste console","upd.title2":"Instalar update / DLC","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","psn.note2":"Title updates gratuitos direto dos servidores da Sony pelo title ID (como o Rusty-PSN). DLC não vem por aqui (só na PSN Store).","upd.batchConfirm":"Instalar TODOS os arquivos de update/DLC encontrados no SMB na pasta deste console ({platform})? Roda em sequência em segundo plano.","upd.batchRunning":"{done}/{total} arquivos — atual: {current}","upd.batchDone":"Lote concluído: {ok} instalados, {skip} pulados (já instalados), {fail} com falha",
+  "upd.srcUpload":"Upload deste computador","upd.srcSmb":"Share SMB","upd.srcBox":"No próprio Batocera","upd.folderHint":"Pasta esperada:","upd.srcPsn":"Servidor de updates PSN (estilo Rusty-PSN)","upd.stepGame":"Jogo","upd.stepFile":"Arquivo","upd.stepInstall":"Instalar","upd.selGame":"Jogo selecionado","psn.downloadAll":"Baixar updates de todos os jogos de PS3 (Sony)","psn.downloadAllNote":"Para cada jogo de PS3 com Title ID conhecido: baixa todos os title updates dos servidores da Sony (SHA-1 conferido) pra roms/ps3_update/update/ no SMB. Nada é instalado na caixa.","psn.allDone":"{games} jogo(s) processado(s) · {files} arquivo(s) baixado(s) · {fail} com falha","psn.note":"Baixa PKGs de update gratuitos direto dos servidores oficiais da Sony pelo Title ID (como Rusty-PSN/PySN), salva uma cópia em roms/ps3_update/update/ no SMB e instala via RPCS3. DLC não vem por aqui (só pela PSN Store).","psn.search":"Buscar updates","psn.download":"Baixar","psn.version":"Versão","psn.size":"Tamanho","psn.fw":"FW mín.","psn.none":"Nenhum update encontrado nos servidores da Sony pra esse title ID (região errada ou jogo nunca atualizado).","psn.orderNote":"Updates de PS3 são incrementais: instale as versões em ordem crescente.","upd.drop":"Arraste o arquivo aqui ou",
   "upd.install":"Instalar no jogo selecionado","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
   "upd.ncas":".nca no container: ","upd.badPkg":"cabeçalho PKG não reconhecido","upd.badContainer":"container: ",
@@ -616,7 +612,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   document.querySelectorAll('section.tab').forEach(x=>x.classList.remove('on'));
   $('#tab-'+b.dataset.tab).classList.add('on');
-  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger,extras:loadExtras,updates:()=>{loadSmbStatus();loadTargets();}}[b.dataset.tab]||(()=>{}))();
+  ({config:loadConfig,biblio:loadBiblio,hist:loadLedger,extras:loadExtras,updates:()=>{loadPlatforms();}}[b.dataset.tab]||(()=>{}))();
 });
 
 // connection
@@ -640,8 +636,7 @@ function recalcBatchLabel(){
   if(platform==='rpcs3'&&source==='psn')key='psn.downloadAll';
   else if(source==='psn')key='upd.batchAll';
   bb.dataset.label=key;
-  bb.textContent=t(key);
-}
+  bb.textContent=t(key);}
 function refreshBatchBtn(){
   recalcBatchLabel();
   const inst=['rpcs3','switch-eden'].includes($('#upPlatform').value);
@@ -941,12 +936,17 @@ async function loadPs3Card(){
 }
 
 // updates: source switch
+let browseSource='box', browsePath='';
 function applySourcePanels(){
   const v=document.querySelector('input[name="upSource"]:checked').value;
   $('#srcUpload').style.display=v==='upload'?'block':'none';
-  $('#srcSmb').style.display=v==='smb'?'block':'none';
   $('#srcPsn').style.display=v==='psn'?'block':'none';
-  if(v==='smb')loadSmbStatus();
+  $('#srcBrowse').style.display=(v==='box'||v==='smb')?'block':'none';
+  if(v==='box'||v==='smb'){
+    browseSource=v;
+    const base=platformFolder($('#upPlatform').value);
+    browseSmb(browsePath&&browsePath.startsWith(base)?browsePath:base);
+  }
   refreshBatchBtn();
 }
 function syncPsnAvailability(){
@@ -975,24 +975,71 @@ $('#upPlatform').onchange=e=>{
   updSelGame=null;updPhase='idle';updMsg='';
   localStorage.setItem('bcPlatform',v);
   syncPsnAvailability();
+  browsePath='';
   loadTargets();
 };
 
 // target game dropdown + batch install-all
+const PLATFORMS=[
+  {v:'rpcs3',sys:'ps3',label:'PS3 — RPCS3',folder:'roms/ps3_update'},
+  {v:'switch-eden',sys:'switch',label:'Switch — Eden',folder:'roms/switch_update'},
+  {v:'ps4',sys:'ps4',label:'PS4 — shadPS4',folder:'roms/ps4_update'},
+  {v:'xbox360',sys:'xbox360',label:'Xbox 360 — Xenia',folder:'roms/xbox360_update'},
+  {v:'wiiu',sys:'wiiu',label:'Wii U — Cemu',folder:'roms/wiiu_update'},
+  {v:'psvita',sys:'psvita',label:'PS Vita — Vita3K',folder:'roms/psvita_update'},
+  {v:'3ds',sys:'3ds',label:'3DS — Azahar',folder:'roms/3ds_update'},
+  {v:'psp',sys:'psp',label:'PSP — PPSSPP',folder:'roms/psp_update'}
+];
+function platformFolder(v){const p=PLATFORMS.find(x=>x.v===v);return p?p.folder:'roms/ps3_update';}
+async function loadPlatforms(){
+  let withGames=null;
+  try{const s=await api('/api/systems');withGames=new Set(s.systems.filter(x=>x.count>0).map(x=>x.system));}catch(e){}
+  const sel=$('#upPlatform');const prev=sel.value||localStorage.getItem('bcPlatform')||'';
+  const list=PLATFORMS.filter(p=>!withGames||withGames.has(p.sys))
+    .sort((a,b)=>a.label.localeCompare(b.label,'pt-BR'));
+  sel.innerHTML=list.map(p=>`<option value="${p.v}">${esc(p.label)}</option>`).join('');
+  if(prev&&list.some(p=>p.v===prev))sel.value=prev;
+  const hint=$('#updFolderHint');
+  if(hint)hint.innerHTML=`📁 ${esc(t('upd.folderHint'))} <b>${esc(platformFolder(sel.value))}/update</b> · dlc: <b>${esc(platformFolder(sel.value))}/dlc</b>`;
+  loadTargets();
+}
 async function loadTargets(){
   const platform=$('#upPlatform').value;
   const sel=$('#upTarget');
   sel.innerHTML='<option value="">'+esc(t('upd.targetManual'))+'</option>';
+  const hint=$('#updFolderHint');
+  if(hint)hint.innerHTML=`📁 ${esc(t('upd.folderHint'))} <b>${esc(platformFolder(platform))}/update</b> · dlc: <b>${esc(platformFolder(platform))}/dlc</b>`;
   try{
     const r=await api('/api/install-targets?platform='+encodeURIComponent(platform));
-    for(const tg of r.targets){
+    const items=[...r.targets].sort((a,b)=>
+      a.name.localeCompare(b.name,'pt-BR',{sensitivity:'base'}) ||
+      (a.title_id||'').localeCompare(b.title_id||''));
+    for(const tg of items){
       const o=document.createElement('option');
       o.value=tg.title_id||'';
-      o.dataset.name=tg.name; o.dataset.title=tg.title_id||'';
-      o.textContent=tg.name+' — '+(tg.title_id||t('upd.noTitleId'))+' ('+tg.source+')';
+      o.dataset.name=tg.name;o.dataset.title=tg.title_id||'';
+      const shown=tg.name.replace(/[™®©]/g,'').trim();
+      o.textContent=shown+(tg.title_id?' · '+tg.title_id:'')+(tg.source==='installed'?' ✓':'');
       sel.appendChild(o);
     }
+    if(platform==='rpcs3')fillMissingPs3Ids(items);
   }catch(e){/* keep manual option only */}
+}
+async function fillMissingPs3Ids(items){
+  const missing=items.filter(t=>!t.title_id&&t.source==='rom').map(t=>t.name);
+  if(!missing.length)return;
+  try{
+    const r=await api('/api/ps3/title-ids?names='+encodeURIComponent(missing.join('\n')));
+    const sel=$('#upTarget');
+    for(const o of sel.options){
+      const hit=r.ids[o.dataset.name];
+      if(hit&&hit.title_id&&!o.dataset.title){
+        o.dataset.title=hit.title_id;
+        o.value=hit.title_id;
+        o.textContent=o.dataset.name+' · '+hit.title_id+(hit.title?' · '+hit.title:'');
+      }
+    }
+  }catch(e){}
 }
 $('#upTarget').onchange=e=>{
   const o=e.target.selectedOptions[0];
@@ -1013,7 +1060,7 @@ $('#btnBatch').onclick=async()=>{
   if(!await confirmDlg(t('upd.batchAll'),t('upd.batchConfirm',{platform})))return;
   const btn=$('#btnBatch');btn.disabled=true;
   try{
-    const job=await api('/api/install-batch',{method:'POST',body:JSON.stringify({platform})});
+    const job=await api('/api/install-batch',{method:'POST',body:JSON.stringify({platform,source:document.querySelector('input[name="upSource"]:checked').value==='box'?'box':'smb'})});
     $('#batchBox').style.display='block';
     const poll=async()=>{
       try{
@@ -1040,58 +1087,64 @@ let smbPath='', smbSelected='', smbScanKind={};
 const UPDATE_EXTS=['.pkg','.rap','.nsp','.xci'];
 const isUpdateFile=n=>UPDATE_EXTS.some(x=>n.toLowerCase().endsWith(x));
 async function loadSmbStatus(){
+  const el=$('#smbStatus'); if(!el)return;
   try{
     const s=await api('/api/smb/status');
-    const user=s.user||'guest';
-    $('#smbStatus').textContent=s.reachable
-      ?t('smb.status',{host:s.host,share:s.share,user})
-      :t('smb.statusDown',{host:s.host,share:s.share})+(s.error?' — '+s.error.slice(0,160):'');
-    $('#smbStatus').className=s.reachable?'dim status-ok':'dim status-bad';
-    if(s.reachable&&!$('#smbEntries').children.length)browseSmb(localStorage.getItem('bcSmbPath')||'');
-    if(s.reachable){
-      try{
-        const src=await api('/api/smb/sources');
-        $('#smbSources').textContent=t('smb.sources')+': '+src.sources.map(x=>x.system+': '+x.count).join(' · ');
-      }catch(e){$('#smbSources').textContent='';}
-    }
-  }catch(e){$('#smbStatus').textContent=e.message;}
+    el.textContent=s.reachable?t('smb.status',{host:s.host,share:s.share,user:s.user||'guest'})
+      :t('smb.statusDown',{host:s.host,share:s.share});
+    el.className=s.reachable?'dim status-ok':'dim status-bad';
+  }catch(e){el.textContent=e.message;}
 }
 async function browseSmb(path){
-  smbPath=path;$('#smbPathInput').value=path;
-  localStorage.setItem('bcSmbPath',path);
-  $('#smbEntries').innerHTML='<div>'+esc(t('common.loading'))+'</div>';
+  browsePath=path||'';
+  renderCrumbs(browsePath);
+  $('#smbEntries').innerHTML='<div style="padding:8px">'+esc(t('common.loading'))+'</div>';
   try{
-    const r=await api('/api/smb/list?path='+encodeURIComponent(path));
+    const r=await api('/api/smb/list?source='+browseSource+'&path='+encodeURIComponent(browsePath));
     const dirs=r.entries.filter(e=>e.is_dir), files=r.entries.filter(e=>!e.is_dir);
     let html=dirs.map(e=>`<div data-dir="${esc(e.path)}"><span class="badge bdir">DIR</span>${esc(e.name)}</div>`).join('');
     html+=files.map(e=>{const ext=(e.name.split('.').pop()||'').toLowerCase();return `<div data-file="${esc(e.path)}" class="${isUpdateFile(e.name)?'':'dim'}"><span class="badge bx-${esc(ext)}">${esc(ext.toUpperCase().slice(0,4))}</span>${esc(e.name)}<span class="sz">${fmtSize(e.size)}</span></div>`;}).join('');
-    $('#smbEntries').innerHTML=html||'<div class="dim">—</div>';
+    $('#smbEntries').innerHTML=html||'<div class="dim" style="padding:8px">—</div>';
     document.querySelectorAll('#smbEntries [data-dir]').forEach(el=>el.onclick=()=>browseSmb(el.dataset.dir));
     document.querySelectorAll('#smbEntries [data-file]').forEach(el=>el.onclick=()=>{
       document.querySelectorAll('#smbEntries [data-file]').forEach(x=>x.classList.remove('sel'));
       el.classList.add('sel');selectSmbFile(el.dataset.file);
     });
-  }catch(e){$('#smbEntries').innerHTML='<div class="status-bad">'+esc(e.message)+'</div>';}
+  }catch(e){$('#smbEntries').innerHTML='<div class="status-bad" style="padding:8px">'+esc(e.message)+'</div>';}
+}
+function renderCrumbs(path){
+  const parts=(path||'').split('/').filter(Boolean);
+  const box=[];const rootLabel=browseSource==='box'?'/userdata':'SMB';
+  box.push(`<button data-crumb="">${esc(rootLabel)}</button>`);
+  let acc='';
+  parts.forEach(p=>{acc=acc?acc+'/'+p:p;box.push('<span class="sep">/</span>');box.push(`<button data-crumb="${esc(acc)}">${esc(p)}</button>`);});
+  $('#browseCrumbs').innerHTML=box.join('');
+  document.querySelectorAll('#browseCrumbs [data-crumb]').forEach(b=>b.onclick=()=>browseSmb(b.dataset.crumb));
 }
 function selectSmbFile(p){smbSelected=p;$('#smbSelected').value=p;}
-$('#btnSmbGo').onclick=()=>browseSmb($('#smbPathInput').value.trim());
-$('#btnSmbUp').onclick=()=>{const parts=smbPath.split('/').filter(Boolean);parts.pop();browseSmb(parts.join('/'));};
-$('#btnSmbScan').onclick=async()=>{
-  const btn=$('#btnSmbScan');btn.disabled=true;
+async function smbScan(){
+  const btn=$('#btnBrowseScan');btn.disabled=true;
+  $('#smbEntries').innerHTML='<div style="padding:8px">'+esc(t('common.loading'))+'</div>';
   try{
     const r=await api('/api/smb/scan?force=true');
-    const sel=$('#smbScanSel');
-    smbScanKind={}; r.files.forEach(f=>{smbScanKind[f.path]=f.kind||'file';});
-    sel.innerHTML='<option value="">—</option>'+r.files.map(f=>{
-      const parts=f.path.split('/');const base=parts.pop();const parent=parts.join('/');
-      return `<option value="${esc(f.path)}">${esc(base)} — ${esc(parent)} (${f.kind==='folder'?esc(t('smb.folder')):fmtSize(f.size)})</option>`;
-    }).join('');
-    if(r.files.length){selectSmbFile(r.files[0].path);sel.value=r.files[0].path;}
-    toast(t('smb.scanned',{n:r.count})+(r.count?'':' — '+t('smb.noneFound')),'info');
-  }catch(e){toast(e.message,'err');}
+    const base=platformFolder($('#upPlatform').value);
+    let files=r.files.filter(f=>f.path.startsWith(base)||f.path.includes('_update'));
+    files=[...files].sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+    $('#smbEntries').innerHTML=files.length?files.map(f=>{
+      const ext=(f.name.split('.').pop()||'').toLowerCase();
+      const parts=f.path.split('/');const baseName=parts.pop();const parent=parts.join('/');
+      return `<div data-file="${esc(f.path)}" class="${isUpdateFile(baseName)?'':'dim'}"><span class="badge bx-${esc(ext)}">${esc(ext.toUpperCase().slice(0,4))}</span>${esc(baseName)}<span class="sz">${esc(parent)} · ${fmtSize(f.size)}</span></div>`;
+    }).join(''):'<div class="dim" style="padding:8px">'+esc(t('smb.noneFound'))+'</div>';
+    document.querySelectorAll('#smbEntries [data-file]').forEach(el=>el.onclick=()=>{
+      document.querySelectorAll('#smbEntries [data-file]').forEach(x=>x.classList.remove('sel'));
+      el.classList.add('sel');selectSmbFile(el.dataset.file);
+    });
+  }catch(e){$('#smbEntries').innerHTML='<div class="status-bad" style="padding:8px">'+esc(e.message)+'</div>';}
   btn.disabled=false;
-};
-$('#smbScanSel').onchange=e=>{if(e.target.value)selectSmbFile(e.target.value);};
+}
+
+$('#btnBrowseUp').onclick=()=>{const parts=(browsePath||'').split('/').filter(Boolean);parts.pop();browseSmb(parts.join('/'))};
+$('#btnBrowseScan').onclick=()=>smbScan();
 let currentUpload=null;
 let updSelGame=null, updPhase='idle', updMsg='';
 function refreshUpdStatus(){
@@ -1122,12 +1175,15 @@ function showAnalysis(r){
   refreshUpdStatus();
 }
 $('#btnSmbFetch').onclick=async()=>{
-  const p=(smbSelected||halfSmbInput()).trim();
+  const p=(smbSelected||'').trim();
   if(!p)return toast(t('smb.pickFirst'),'err');
-  if(smbScanKind[p]==='folder')return toast(t('smb.folderNoFetch'),'err');
   const btn=$('#btnSmbFetch');btn.disabled=true;$('#upStatus').textContent=t('smb.fetching');
-  try{const r=await api('/api/smb/fetch',{method:'POST',body:JSON.stringify({path:p})});showAnalysis(r);$('#upStatus').textContent='';}
-  catch(e){toast(e.message,'err');$('#upStatus').textContent='';}
+  try{
+    const r=browseSource==='box'
+      ? await api('/api/box/fetch',{method:'POST',body:JSON.stringify({path:p})})
+      : await api('/api/smb/fetch',{method:'POST',body:JSON.stringify({path:p})});
+    showAnalysis(r);$('#upStatus').textContent='';
+  }catch(e){toast(e.message,'err');$('#upStatus').textContent='';}
   btn.disabled=false;
 };
 function halfSmbInput(){return $('#smbPathInput').value.trim();}

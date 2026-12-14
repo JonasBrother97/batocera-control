@@ -714,6 +714,69 @@ def _rpcs3_dev_hdd0() -> str:
     return "/userdata/saves/ps3/rpcs3/dev_hdd0"
 
 
+ISO_TOOL_DIR = "/userdata/system/batocera-control/tools"
+_ISO_ID_CACHE_FILE = DATA_DIR / "ps3_iso_ids.json"
+
+
+def _ensure_box_iso_tool() -> None:
+    rc, _, _ = ssh(f"test -f {ISO_TOOL_DIR}/box_sfo.py && echo OK", timeout=15)
+    if rc == 0:
+        return
+    ssh_or_404(f"mkdir -p {ISO_TOOL_DIR}", timeout=30)
+    for name in ("iso9660.py", "parsers.py", "box_sfo.py"):
+        ssh_exec.scp_upload(conn, Path(__file__).parent / name,
+                            f"{ISO_TOOL_DIR}/{name}", timeout=60)
+
+
+def _iso_ids() -> dict:
+    try:
+        return json.loads(_ISO_ID_CACHE_FILE.read_text())
+    except Exception:
+        return {}
+
+
+def _save_iso_ids(data: dict) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    _ISO_ID_CACHE_FILE.write_text(json.dumps(data))
+
+
+def _read_iso_title_id(folder_entry: str) -> tuple[str, str]:
+    """Read PS3_GAME/PARAM.SFO inside roms/ps3/<folder_entry>/*.iso on the box."""
+    q = _shell_quote(folder_entry)
+    cmd = (f"cd {ISO_TOOL_DIR} && for iso in \"/userdata/roms/ps3/{folder_entry}\"/*.iso; do "
+           f"[ -e \"$iso\" ] || continue; timeout 30 python3 box_sfo.py \"$iso\"; break; done")
+    rc, out, _ = ssh(cmd, timeout=120)
+    if rc != 0 or not out.strip():
+        return "", ""
+    tid = title = ""
+    for line in out.splitlines():
+        if line.startswith("TITLE_ID="):
+            tid = line.split("=", 1)[1].strip()
+        elif line.startswith("TITLE="):
+            title = line.split("=", 1)[1].strip()
+    return tid, title
+
+
+@app.get("/api/ps3/title-ids")
+def ps3_title_ids(names: str = "", refresh: bool = False):
+    """Resolve Title IDs for PS3 rom entries by reading PARAM.SFO inside the ISOs."""
+    wanted = [n for n in names.split("\n") if n.strip()][:60]
+    if not wanted:
+        return {"ids": {}}
+    cache = _iso_ids()
+    missing = [n for n in wanted if refresh or n not in cache]
+    if missing:
+        _ensure_box_iso_tool()
+        for n in missing:
+            try:
+                tid, title = _read_iso_title_id(n)
+            except Exception:
+                tid, title = "", ""
+            cache[n] = {"title_id": tid, "title": title}
+        _save_iso_ids(cache)
+    return {"ids": {n: cache.get(n, {"title_id": "", "title": ""}) for n in wanted}}
+
+
 @app.get("/api/ps3/installed")
 def ps3_installed():
     base = f"{_rpcs3_dev_hdd0()}/game"
@@ -804,14 +867,56 @@ def smb_settings(body: SmbSettingsIn):
 
 
 @app.get("/api/smb/list")
-def smb_list(path: str = ""):
+def smb_list(path: str = "", source: str = "smb"):
     if ".." in Path(path).parts:
         raise HTTPException(400, "invalid path")
+    if source == "box":
+        base = path.strip("/")
+        cmd = (f"cd /userdata/{_shell_quote(base)} 2>/dev/null && "
+               f"for f in * .[!.]*; do [ -e \"$f\" ] || continue; "
+               f"if [ -d \"$f\" ]; then echo \"d|$f|0\"; else echo \"f|$f|$(stat -c%s \"$f\" 2>/dev/null || echo 0)\"; fi; done")
+        rc, out, _ = ssh(cmd, timeout=60)
+        if rc != 0:
+            raise HTTPException(502, "cannot list that folder on the box")
+        entries = []
+        for line in out.splitlines():
+            parts = line.split("|", 2)
+            if len(parts) != 3:
+                continue
+            kind, name, size = parts
+            entries.append({"name": name, "is_dir": kind == "d",
+                            "size": int(size or 0) if kind == "f" else 0,
+                            "path": f"{base}/{name}".strip("/") if base else name})
+        entries.sort(key=lambda e: (not e["is_dir"], e["name"].lower()))
+        return {"path": base, "entries": entries, "source": "box"}
     try:
         entries = smb_mod.list_dir(effective_smb(), path)
     except Exception as exc:
         raise HTTPException(502, f"SMB list failed: {exc}")
-    return {"path": path.strip("/"), "entries": entries}
+    return {"path": path.strip("/"), "entries": entries, "source": "smb"}
+
+
+class BoxFetchIn(BaseModel):
+    path: str
+
+
+@app.post("/api/box/fetch")
+def box_fetch(body: BoxFetchIn):
+    """Use an update/DLC file that is already on the Batocera box itself."""
+    remote = body.path.strip("/")
+    if ".." in Path(remote).parts or not remote.lower().endswith(smb_mod.FETCH_EXTS):
+        raise HTTPException(400, "only update/DLC files under /userdata can be fetched")
+    full = f"/userdata/{remote}"
+    upload_id = uuid.uuid4().hex[:16]
+    dest = STAGING_DIR / upload_id / Path(remote).name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        ssh_exec.scp_download(conn, full, dest, timeout=3600)
+    except Exception as exc:
+        raise HTTPException(502, f"failed to read file from the box: {exc}")
+    analysis = _analysis_for(dest, Path(remote).name)
+    analysis["source"] = {"type": "box", "path": full}
+    return analysis
 
 
 _scan_cache: tuple[float, list[dict]] | None = None
@@ -1237,12 +1342,18 @@ def _fetch_smb_to_staging(remote: str) -> tuple[Path, dict]:
     return dest, _analysis_for(dest, Path(remote).name)
 
 
-def _batch_worker(job_id: str, platform: str, files: list[dict]) -> None:
+def _batch_worker(job_id: str, platform: str, files: list[dict], source: str = "smb") -> None:
     job = _jobs[job_id]
     for f in files:
         job["current"] = f["path"]
         try:
-            src, analysis = _fetch_smb_to_staging(f["path"])
+            if source == "box":
+                upload_id = uuid.uuid4().hex[:16]
+                src = STAGING_DIR / upload_id / Path(f["path"]).name
+                ssh_exec.scp_download(conn, f["path"], src, timeout=3600)
+                analysis = _analysis_for(src, Path(f["path"]).name)
+            else:
+                src, analysis = _fetch_smb_to_staging(f["path"])
             installed, reason = _already_installed(platform, src, analysis.get("title_id"))
             if installed:
                 src.unlink(missing_ok=True)
@@ -1262,6 +1373,7 @@ def _batch_worker(job_id: str, platform: str, files: list[dict]) -> None:
 
 class BatchIn(BaseModel):
     platform: str
+    source: str = "smb"
 
 
 @app.post("/api/install-batch")
@@ -1269,23 +1381,36 @@ def install_batch(body: BatchIn):
     if body.platform not in _BATCH_FOLDERS:
         raise HTTPException(400, "unknown platform")
     prefix, exts = _BATCH_FOLDERS[body.platform]
-    try:
-        scanned = _scan_cached(force=True)
-    except Exception as exc:
-        raise HTTPException(502, f"SMB scan failed: {exc}")
-    files = [f for f in scanned if f["path"].startswith(prefix)
-             and f.get("kind") != "folder"
-             and (exts is None or f["path"].lower().endswith(exts))]
+    files: list[dict] = []
+    if body.source == "box":
+        base = f"/userdata/{prefix.rstrip('/')}"
+        rc, out, _ = ssh(f"find {_shell_quote(base)} -maxdepth 2 -type f 2>/dev/null | head -200",
+                         timeout=120)
+        if rc == 0:
+            for line in out.splitlines():
+                p = line.strip()
+                if not p or (exts and not p.lower().endswith(exts)):
+                    continue
+                files.append({"path": p, "name": p.rsplit("/", 1)[-1], "kind": "file"})
+    else:
+        try:
+            scanned = _scan_cached(force=True)
+        except Exception as exc:
+            raise HTTPException(502, f"SMB scan failed: {exc}")
+        files = [f for f in scanned if f["path"].startswith(prefix)
+                 and f.get("kind") != "folder"
+                 and (exts is None or f["path"].lower().endswith(exts))]
     if body.platform not in _BATCH_INSTALLABLE:
         raise HTTPException(
             400, f"found {len(files)} item(s) under {prefix} for {body.platform}, "
                  "but there is no automated installer for this system yet")
     if not files:
-        raise HTTPException(400, f"no update/DLC files found under {prefix} on the SMB share")
+        raise HTTPException(400, f"no update/DLC files found under {prefix} on the {body.source}")
     job_id = uuid.uuid4().hex[:12]
     _jobs[job_id] = {"id": job_id, "platform": body.platform, "state": "running",
-                     "total": len(files), "done": 0, "current": "", "results": []}
-    threading.Thread(target=_batch_worker, args=(job_id, body.platform, files),
+                     "total": len(files), "done": 0, "current": "", "results": [],
+                     "source": body.source}
+    threading.Thread(target=_batch_worker, args=(job_id, body.platform, files, body.source),
                      daemon=True).start()
     return _jobs[job_id]
 

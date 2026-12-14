@@ -163,8 +163,8 @@ def parse_sfo(data: bytes) -> dict[str, str]:
         key = data[k_start:k_end].decode("utf-8", "replace")
         v_start = data_off + data_rel
         raw = data[v_start:v_start + vlen]
-        if fmt in (0x0402, 0x0404):  # UTF-8 (with/without NUL padding)
-            out[key] = raw.split(b"\x00")[0].decode("utf-8", "replace")
+        if fmt in (0x0200, 0x0204):  # UTF-8 (with/without NUL padding)
+            out[key] = raw.rstrip(b"\x00").decode("utf-8", "replace")
         elif fmt == 0x0004 and len(raw) >= 4:  # u32 LE
             out[key] = str(struct.unpack("<I", raw[:4])[0])
     return out
