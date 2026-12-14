@@ -465,15 +465,12 @@ def _dynamic_options(preset: str) -> list[dict]:
     """Options that must come from the box, not from es_features.cfg."""
     if preset == "videomodes":
         try:
-            outs = _parse_wlr_randr(ssh_or_404(f"{ssh_exec.LABWC_ENV} wlr-randr 2>&1 | head -80", timeout=30))
-            seen, opts = set(), []
-            for o in outs:
-                for m in o["modes"]:
-                    if m["mode"] in seen:
-                        continue
-                    seen.add(m["mode"])
-                    opts.append({"label": m["mode"], "value": m["mode"]})
-            return opts
+            cf = ConfFile_cached()
+            output = (cf.get("global.videooutput") if cf else "") or ""
+            modes = _list_video_modes(output or None)
+            if not modes and output:
+                modes = _list_video_modes(None)
+            return [{"label": "Auto", "value": "auto"}] + modes
         except Exception:
             return []
     if preset == "shaderset":
@@ -654,35 +651,69 @@ def _parse_wlr_randr(text: str) -> list[dict]:
     return outputs
 
 
+def _parse_batocera_modes(text: str) -> list[dict]:
+    modes = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line or ":" not in line:
+            continue
+        value, label = line.split(":", 1)
+        value, label = value.strip(), label.strip()
+        if value:
+            modes.append({"value": value, "label": label or value})
+    return modes
+
+
+def _list_video_modes(output: str | None = None) -> list[dict]:
+    screen = f"--screen {_shell_quote(output)} " if output else ""
+    rc, out, _ = ssh(f"{ssh_exec.LABWC_ENV} batocera-resolution {screen}listModes", timeout=30)
+    return _parse_batocera_modes(out) if rc == 0 else []
+
+
+def _res_current_mode(output: str | None = None) -> str:
+    screen = f"--screen {_shell_quote(output)} " if output else ""
+    rc, out, _ = ssh(f"{ssh_exec.LABWC_ENV} batocera-resolution {screen}currentMode", timeout=20)
+    return out.strip().splitlines()[0].strip() if rc == 0 and out.strip() else ""
+
+
+def _fallback_modes(output: str) -> list[dict]:
+    rc, out, _ = ssh(f"{ssh_exec.LABWC_ENV} wlr-randr 2>&1 | head -120", timeout=30)
+    if rc != 0:
+        return []
+    for o in _parse_wlr_randr(out):
+        if o["output"] != output:
+            continue
+        modes = []
+        for m in o["modes"]:
+            hz = m.get("hz") or 0
+            key = f"{m['mode']}.{int(round(hz * 1000))}" if hz else m["mode"]
+            modes.append({"value": key, "label": f"{m['mode']} {hz:.6f} Hz"})
+        return modes
+    return []
+
+
 @app.get("/api/system/resolutions")
 def resolutions():
-    env = ssh_exec.LABWC_ENV
-    rc, out, _ = ssh(f"{env} wlr-randr 2>&1 | head -80", timeout=30)
-    outputs = _parse_wlr_randr(out) if rc == 0 else []
-    if not outputs:  # fallback: DRM sysfs modes
-        rc2, out2, _ = ssh(
-            "cat /sys/class/drm/card0-HDMI-A-1/modes 2>/dev/null; "
-            "for f in /sys/class/drm/card*-*/status; do grep -l connected $f; done",
-            timeout=30,
-        )
-        modes = sorted(set(out2.splitlines()), reverse=True) if rc2 == 0 else []
-        outputs = [
-            {
-                "output": "HDMI-A-1",
-                "source": "drm-sysfs",
-                "modes": [
-                    {"mode": m, "hz": None, "preferred": m == modes[0] if modes else False, "current": False}
-                    for m in modes
-                ],
-            }
-        ]
     cf = ConfFile_cached()
+    rc, out, _ = ssh(f"{ssh_exec.LABWC_ENV} batocera-resolution listOutputs", timeout=20)
+    names = [line.strip() for line in out.splitlines() if line.strip()] if rc == 0 else []
+    if not names:
+        rc2, out2, _ = ssh(f"{ssh_exec.LABWC_ENV} wlr-randr 2>&1 | head -120", timeout=30)
+        names = [o["output"] for o in _parse_wlr_randr(out2)] if rc2 == 0 else []
+    conf_output = cf.get("global.videooutput") if cf else None
+    current_output = conf_output or (names[0] if names else "")
+    outputs = []
+    for name in names:
+        modes = _list_video_modes(name) or _fallback_modes(name)
+        outputs.append({"output": name, "modes": modes})
     return {
         "outputs": outputs,
         "current": {
             "global.videomode": cf.get("global.videomode") if cf else None,
             "es.resolution": cf.get("es.resolution") if cf else None,
-            "global.videooutput": cf.get("global.videooutput") if cf else None,
+            "global.videooutput": conf_output,
+            "currentMode": _res_current_mode(current_output or None),
+            "currentOutput": current_output,
         },
     }
 
@@ -803,11 +834,11 @@ class ResolutionIn(BaseModel):
 @app.post("/api/system/resolution")
 def set_resolution(body: ResolutionIn):
     changes: dict[str, str | None] = {}
-    if body.videomode and re.fullmatch(r"[A-Za-z0-9 x\-]+", body.videomode):
+    if body.videomode and re.fullmatch(r"[A-Za-z0-9._ x\-]+", body.videomode):
         changes["global.videomode"] = body.videomode
-    if body.es_resolution and re.fullmatch(r"[A-Za-z0-9x\-]+", body.es_resolution):
+    if body.es_resolution and re.fullmatch(r"[A-Za-z0-9._ x\-]+", body.es_resolution):
         changes["es.resolution"] = body.es_resolution
-    if body.videooutput and re.fullmatch(r"[A-Za-z0-9\-]+", body.videooutput):
+    if body.videooutput and re.fullmatch(r"[A-Za-z0-9._\-]+", body.videooutput):
         changes["global.videooutput"] = body.videooutput
     if not changes:
         raise HTTPException(400, "provide valid videomode, es_resolution and/or videooutput")
@@ -822,14 +853,14 @@ def set_resolution(body: ResolutionIn):
 
 def restart_es() -> str:
     rc, out, _ = ssh(
-        "if command -v batocera-es-swissknife >/dev/null; then batocera-es-swissknife --restartCopy 2>&1 | tail -2; "
+        "if command -v batocera-es-swissknife >/dev/null; then batocera-es-swissknife --restart 2>&1 | tail -2; "
         "elif ls /etc/init.d/*emulationstation* >/dev/null 2>&1; then /etc/init.d/*emulationstation* restart 2>&1 | tail -2; "
         "else echo NO_RESTART_METHOD; fi",
         timeout=60,
     )
     if "NO_RESTART_METHOD" in out:
         return "no automatic method found on this build - restart from the ES menu (Start -> Restart)"
-    return f"restart do ES triggered: {(out or '').strip()[-160:]}"
+    return f"ES restart triggered: {(out or '').strip()[-160:]}"
 
 
 @app.post("/api/power")
