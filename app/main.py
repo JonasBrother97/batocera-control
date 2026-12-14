@@ -626,14 +626,27 @@ def _b64_cat(path: str) -> bytes | None:
         return None
 
 
+def _rpcs3_dev_hdd0() -> str:
+    """Real dev_hdd0 path from RPCS3's vfs.yml (Batocera maps it to saves/)."""
+    rc, out, _ = ssh("grep '^/dev_hdd0/:' /userdata/system/configs/rpcs3/vfs.yml "
+                     "2>/dev/null | head -1", timeout=20)
+    if rc == 0:
+        m = re.search(r"/dev_hdd0/:\s*(\S+)", out or "")
+        if m and m.group(1).startswith("/"):
+            return m.group(1).rstrip("/")
+    return "/userdata/saves/ps3/rpcs3/dev_hdd0"
+
+
 @app.get("/api/ps3/installed")
 def ps3_installed():
-    base = "/userdata/system/configs/rpcs3/dev_hdd0/game"
+    base = f"{_rpcs3_dev_hdd0()}/game"
     rc, out, _ = ssh(f"ls -1 {base} 2>/dev/null", timeout=30)
     if rc != 0:
         return {"titles": [], "note": "dev_hdd0/game does not exist yet (no package installed via RPCS3)"}
     titles = []
     for tid in [ln.strip() for ln in out.splitlines() if ln.strip()][:50]:
+        if not re.fullmatch(r"[A-Z]{4}\d{5}", tid):
+            continue  # skip RPCS3 placeholder dirs (TEST12345, locks)
         info: dict = {"dir": tid}
         sfo = _b64_cat(f"{base}/{tid}/USRDIR/PARAM.SFO")
         if sfo:
@@ -1136,28 +1149,49 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
         store.update_install(install_id, status="failed", detail=f"upload to box failed: {exc}",
                              remote_files=[])
         raise HTTPException(502, str(exc))
-    # rpcs3 --installpkg may keep a GUI dialog open (success or failure);
-    # a timeout bounds it, and the title-dir check below is the real verdict.
+    # Batocera's RPCS3 home is XDG_CONFIG_HOME=/userdata/system/configs
+    # (complete firmware + vfs.yml there); a bare launch uses ~/.config,
+    # hangs forever on the "Missing Firmware" dialog and installs nothing.
+    # --installpkg ... --headless installs without widgets, then aborts on
+    # teardown (rc=134 is the known RPCS3 headless bug) - judge by files.
+    dev_hdd0 = _rpcs3_dev_hdd0()
+    ssh_or_404(f"mkdir -p {_shell_quote(dev_hdd0)}", timeout=30)
+    marker = f"/tmp/rpcs3-install-{install_id}.marker"
+    ssh(f"touch {_shell_quote(marker)}", timeout=15)
     log_remote = f"/tmp/rpcs3-install-{install_id}.log"
-    cmd = (f"{ssh_exec.LABWC_ENV} timeout 600 rpcs3 --installpkg '{remote}' "
+    env = ssh_exec.LABWC_ENV + " XDG_CONFIG_HOME=/userdata/system/configs"
+    cmd = (f"{env} timeout 600 rpcs3 --installpkg {_shell_quote(remote)} --headless "
            f"> {log_remote} 2>&1; echo RPCS3_RC=$?; tail -30 {log_remote}; rm -f {log_remote}")
     rc, out, err = ssh(cmd, timeout=700)
     combined = (out + err).strip()
     m = re.search(r"RPCS3_RC=(\d+)", combined)
     install_rc = int(m.group(1)) if m else -1
     verified = False
+    exists = False
     if title_id:
-        rc2, out2, _ = ssh(
-            f"test -d /userdata/system/configs/rpcs3/dev_hdd0/game/{title_id} && echo EXISTS")
-        verified = "EXISTS" in out2
+        tdir = f"{dev_hdd0}/game/{title_id}"
+        rc2, out2, _ = ssh(f"test -d {_shell_quote(tdir)} && echo EXISTS")
+        exists = "EXISTS" in out2
+        if exists:
+            rc3, out3, _ = ssh(
+                f"find {_shell_quote(tdir)} -newer {_shell_quote(marker)} "
+                f"-print -quit 2>/dev/null", timeout=30)
+            verified = bool(out3.strip())
+        if not verified:  # .rap installs land in home/.../exdata
+            rc4, out4, _ = ssh(
+                f"find {_shell_quote(dev_hdd0 + '/home')} -newer {_shell_quote(marker)} "
+                f"-print -quit 2>/dev/null", timeout=30)
+            verified = bool(out4.strip())
+    ssh(f"rm -f {_shell_quote(marker)}", timeout=15)
     if verified:
         status = "installed-verified"
-    elif install_rc == 0:
+    elif exists and install_rc in (0, 134):
         status = "installed-unverified"
     else:
         status = "staged-unverified"
-    detail = (f"pkg on box at {remote}; rpcs3 --installpkg rc={install_rc}; "
-              + ("title dir confirmed in dev_hdd0/game" if verified
+    detail = (f"pkg on box at {remote}; rpcs3 --installpkg --headless rc={install_rc} "
+              f"(134 = known headless teardown abort); "
+              + ("title dir in dev_hdd0 updated during install" if verified
                  else "confirm by opening the game in RPCS3 (install may have happened without a new title dir, e.g. DLC/update)"))
     store.update_install(install_id, status=status, detail=detail[-1500:],
                          remote_files=[{"path": remote, "pre_existing": False}])
