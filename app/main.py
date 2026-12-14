@@ -2272,6 +2272,46 @@ def _lichii_set_dirs(text: str, user_dirs: list[str]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _write_lichii_system_entry() -> None:
+    from xml.sax.saxutils import escape
+
+    system = paths.get("system")
+    roms = paths.get("roms")
+    launcher = system + "/lichii/launch/lichii-run.sh"
+    appimage = system + "/lichii/appimages/lichii-linux-x86_64-pgo.AppImage"
+    script = (
+        "#!/bin/bash\n"
+        'ROM="$1"\n'
+        "cd /userdata/system\n"
+        "unclutter-remote -s\n"
+        f"'{appimage}' \"$ROM\"\n"
+        "unclutter-remote -h\n"
+    )
+    tmp = os.path.join(tempfile.gettempdir(), "lichii-run.sh.new")
+    _write_remote_text(launcher, script, tmp)
+    ssh(f"chmod 755 {_shell_quote(launcher)} && echo OK", timeout=20)
+    roms_dir = roms + "/switch2"
+    cfg = f"""<?xml version="1.0" encoding="UTF-8"?>
+<systemList>
+\t<system>
+\t\t<fullname>Nintendo Switch 2</fullname>
+\t\t<name>switch2</name>
+\t\t<manufacturer>Nintendo</manufacturer>
+\t\t<release>2025</release>
+\t\t<hardware>console</hardware>
+\t\t<path>{escape(roms_dir)}</path>
+\t\t<extension>.nup .NUP .nsp .NSP .xci .XCI .xcz .XCZ .nsz .NSZ</extension>
+\t\t<command>{escape(launcher)} %ROM%</command>
+\t\t<platform>switch</platform>
+\t\t<theme>switch</theme>
+\t</system>
+</systemList>
+"""
+    cfg_path = system + "/configs/emulationstation/es_systems_switch2.cfg"
+    tmp2 = os.path.join(tempfile.gettempdir(), "es_systems_switch2.cfg.new")
+    _write_remote_text(cfg_path, cfg, tmp2)
+
+
 def _write_remote_text(path: str, content: str, remote_tmp: str) -> str:
     tmp_local = DATA_DIR / "tmp" / Path(remote_tmp).name
     tmp_local.parent.mkdir(parents=True, exist_ok=True)
@@ -2385,9 +2425,14 @@ def lichii_config_set(body: LichiiFoldersIn):
     text = out if rc == 0 else ""
     new_text = _lichii_set_dirs(text, dirs)
     _write_remote_text(cfg_path, new_text, os.path.join(tempfile.gettempdir(), "lichii-qt-config.ini.new"))
+    _write_lichii_system_entry()
     _event("extras", f"lichii folders updated: {', '.join(dirs) or 'none'}")
     payload = _lichii_payload(paths_map)
-    return {"ok": True, "message": "Lichii folders saved", **payload}
+    return {
+        "ok": True,
+        "message": "Lichii folders saved; Nintendo Switch 2 system entry updated (restart EmulationStation to show it)",
+        **payload,
+    }
 
 
 # --------------------------------------------------------------- extras (ports recipes + pacman store)
