@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,7 +22,7 @@ from pathlib import Path
 DATA_DIR = Path(os.environ.get("BATOCERA_CONTROL_DATA", "/data"))
 SSH_DIR = DATA_DIR / "ssh"
 TMP_DIR = DATA_DIR / "tmp"
-MUX_DIR = Path("/tmp/batocera-control-mux")
+MUX_DIR = Path(tempfile.gettempdir()) / "batocera-control-mux"
 MUX_LOCK = threading.Lock()
 
 # Labwc (Wayland compositor) session on Batocera 44: socket at /run/wayland-0.
