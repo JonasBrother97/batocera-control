@@ -17,6 +17,8 @@ LABEL org.opencontainers.image.title="batocera-control" \
 # Runtime only: Python 3.14 (matching the builder ABI) and OpenSSH client tools.
 # Exact versions from Alpine v3.25 main; ca-certificates comes from the base.
 RUN apk add --no-cache \
+    busybox=1.38.0-r10 \
+    busybox-binsh=1.38.0-r10 \
     libbz2=1.0.8-r6 \
     libedit=20260512.3.1-r0 \
     libexpat=2.11.0-r0 \
@@ -31,6 +33,7 @@ RUN apk add --no-cache \
     python3=3.14.11-r0 \
     readline=8.3.3-r1 \
     sqlite-libs=3.54.1-r1 \
+    ssl_client=1.38.0-r10 \
     xz-libs=5.8.5-r0
 WORKDIR /app
 COPY --from=builder /opt/site-packages /opt/site-packages
