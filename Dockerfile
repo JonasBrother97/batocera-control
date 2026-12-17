@@ -2,7 +2,7 @@
 # Base images pinned by digest; apk packages pinned to Alpine v3.25 versions.
 # No `apk upgrade` / package drift at build time: update these pins intentionally.
 ARG PYTHON_BUILDER=python:3.14-alpine@sha256:fc403c2c50f4565c87acd31ec1c134cd3bbd7819a35f3018307515d7ed1f6c86
-ARG RUNTIME_BASE=alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+ARG RUNTIME_BASE=alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 FROM ${PYTHON_BUILDER} AS builder
 WORKDIR /build
