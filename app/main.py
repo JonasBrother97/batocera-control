@@ -17,7 +17,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import tempfile
 import threading
 import time
@@ -1283,6 +1282,58 @@ def _ensure_box_iso_tool() -> None:
         )
 
 
+def _ensure_box_switch_tool() -> None:
+    """Upload parsers.py + box_switch.py so Switch containers are extracted on the box."""
+    tools = AGENT_DIR() + "/tools"
+    local = Path(__file__).parent
+    for name in ("parsers.py", "box_switch.py"):
+        want = _sha256_file(local / name)
+        rc, out, _ = ssh(
+            f"sha256sum {_shell_quote(tools + '/' + name)} 2>/dev/null | cut -d' ' -f1", timeout=15
+        )
+        if rc == 0 and out.strip() == want:
+            continue
+        ssh_or_404(f"mkdir -p {_shell_quote(tools)}", timeout=30)
+        ssh_exec.scp_upload(conn, local / name, f"{tools}/{name}", timeout=60)
+
+
+def _box_switch_call(args: list[str], timeout: int = 3600) -> dict:
+    _ensure_box_switch_tool()
+    script = AGENT_DIR() + "/tools/box_switch.py"
+    cmd = "python3 " + " ".join([_shell_quote(script), *(_shell_quote(a) for a in args)])
+    rc, out, err = ssh(cmd, timeout=timeout)
+    text = (out or "").strip()
+    if text:
+        try:
+            payload = json.loads(text.splitlines()[-1])
+        except json.JSONDecodeError:
+            payload = None
+    else:
+        payload = None
+    if rc != 0 or not isinstance(payload, dict) or payload.get("error"):
+        detail = (payload or {}).get("error") or (err or out or "").strip()[-400:] or f"exit {rc}"
+        raise HTTPException(502, f"box helper failed: {detail}")
+    return payload
+
+
+def _box_switch_info(remote_full: str) -> dict:
+    res = _box_switch_call(["info", remote_full], timeout=120)
+    return {
+        "filename": res.get("name") or Path(remote_full).name,
+        "size": res.get("size") or 0,
+        "kind": "nsp" if remote_full.lower().endswith(".nsp") else "xci",
+        "title_id": res.get("title_id") or None,
+        "version": res.get("version") or 0,
+        "display_version": res.get("display_version") or "",
+        "content_kind": res.get("content_kind") or "update",
+        "entries": res.get("entries"),
+        "nca_count": res.get("nca_count"),
+        "sample": res.get("sample") or [],
+        "sha256": "",
+        "remote_src": remote_full,
+    }
+
+
 def _iso_ids() -> dict:
     try:
         return json.loads(_ISO_ID_CACHE_FILE.read_text())
@@ -1479,6 +1530,11 @@ def box_fetch(body: BoxFetchIn):
     if ".." in Path(remote).parts or not remote.lower().endswith(smb_mod.FETCH_EXTS):
         raise HTTPException(400, "only update/DLC files under the Batocera userdata can be fetched")
     full = f"{paths.get('userdata')}/{remote}"
+    if remote.lower().endswith((".nsp", ".xci")):
+        # Inspect on the box and install directly from this path later (no download/re-upload).
+        analysis = _box_switch_info(full)
+        analysis["source"] = {"type": "box", "path": full}
+        return analysis
     upload_id = uuid.uuid4().hex[:16]
     dest = STAGING_DIR / upload_id / Path(remote).name
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1553,6 +1609,12 @@ def smb_fetch(body: SmbFetchIn):
     remote = body.path.strip("/")
     if not remote.lower().endswith(smb_mod.FETCH_EXTS):
         raise HTTPException(400, "only update/DLC files (.pkg/.rap/.nsp/.xci) can be fetched")
+    if remote.lower().endswith((".nsp", ".xci")):
+        box_path = _box_path_for_remote(remote)
+        if box_path:
+            analysis = _box_switch_info(box_path)
+            analysis["source"] = {"type": "smb", "path": remote, "box_path": box_path}
+            return analysis
     upload_id = uuid.uuid4().hex[:16]
     dest = STAGING_DIR / upload_id / Path(remote).name
     try:
@@ -1707,6 +1769,9 @@ def _analyze(path: Path, filename: str) -> dict:
     elif lower.endswith((".nsp", ".xci")):
         analysis["kind"] = "nsp" if lower.endswith(".nsp") else "xci"
         analysis["title_id"] = parsers.title_id_from_filename(filename)
+        analysis["version"] = parsers.switch_version_from_filename(filename)
+        analysis["display_version"] = parsers.switch_display_version(filename)
+        analysis["content_kind"] = parsers.switch_content_kind(filename, filename)
         try:
             entries = parsers.parse_container(path)
             analysis["entries"] = len(entries)
@@ -1742,8 +1807,9 @@ async def upload(file: UploadFile = File(...)):
 
 
 class InstallIn(BaseModel):
-    upload_id: str
-    platform: str  # rpcs3 | switch-eden | switch-ryujinx
+    upload_id: str | None = None
+    remote_src: str | None = None
+    platform: str  # rpcs3 | switch-eden | switch-ryujinx | switch2-lichii
     title_id: str | None = None
     game: str | None = None
 
@@ -1757,9 +1823,12 @@ def _staging_file(upload_id: str) -> Path:
     return files[0]
 
 
-SWITCH_TARGETS = {
-    "switch-eden": EDEN() + "/nand/system/Contents/registered",
-    "switch-ryujinx": RYUJINX() + "/bis/system/Contents/registered",
+SWITCH_PLATFORMS = ("switch-eden", "switch-ryujinx", "switch2-lichii")
+SWITCH_SYSTEM = {"switch-eden": "switch", "switch-ryujinx": "switch", "switch2-lichii": "switch2"}
+SWITCH_UPDATE_FOLDER = {
+    "switch-eden": "switch_update",
+    "switch-ryujinx": "switch_update",
+    "switch2-lichii": "switch2_update",
 }
 
 
@@ -1771,93 +1840,168 @@ def _sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+def _switch_target_candidates(platform: str) -> list[str]:
+    if platform == "switch-eden":
+        cands = [
+            paths.get("eden_user_nand"),
+            paths.get("saves").rstrip("/") + "/switch/eden/nand/user/Contents/registered",
+        ]
+    elif platform == "switch-ryujinx":
+        cands = [
+            paths.get("ryujinx_user_nand"),
+            paths.get("saves").rstrip("/") + "/switch/ryujinx/bis/user/Contents/registered",
+        ]
+    elif platform == "switch2-lichii":
+        cands = [paths.get("lichii_user_nand")]
+    else:
+        cands = []
+    out: list[str] = []
+    for cand in cands:
+        cand = (cand or "").rstrip("/")
+        if cand and cand not in out:
+            out.append(cand)
+    return out
+
+
+def _switch_target(platform: str) -> str:
+    """Existing emulator update/DLC NAND dir (user NAND; system NAND is firmware)."""
+    cands = _switch_target_candidates(platform)
+    cmd = "; ".join(f"test -d {_shell_quote(c)} && echo {i}" for i, c in enumerate(cands))
+    _, out, _ = ssh(cmd, timeout=30)
+    for line in (out or "").splitlines():
+        line = line.strip()
+        if line.isdigit() and int(line) < len(cands):
+            return cands[int(line)]
+    raise HTTPException(
+        502,
+        f"emulator user NAND not found on this box for {platform} "
+        f"(tried: {', '.join(cands)}). Install/configure the emulator first.",
+    )
+
+
+def _switch_check_box(platform: str, remote_src: str) -> tuple[bool, str]:
+    target = _switch_target(platform)
+    res = _box_switch_call(["check", remote_src, target], timeout=300)
+    return bool(res.get("installed")), str(res.get("reason") or "")
+
+
+def _switch_check_local(platform: str, src: Path) -> tuple[bool, str]:
+    """Check container NCA names/sizes against the NAND tree in one SSH call."""
+    try:
+        entries = parsers.parse_container(src)
+    except Exception:
+        return False, ""
+    wanted = [e for e in entries if e.name.lower().endswith((".nca", ".tik", ".cert"))]
+    if not wanted:
+        return False, ""
+    target = _switch_target(platform)
+    info = _box_switch_call(["nand", target], timeout=180)
+    files = info.get("files") or {}
+    for entry in wanted:
+        sizes = files.get(Path(entry.name).name.lower()) or []
+        if entry.size not in sizes:
+            return False, ""
+    return True, "all files already present in the emulator user NAND (identical)"
+
+
 _INSTALLED_STATUSES = {"installed-verified", "installed-unverified", "copied-unverified"}
 
 
-def _already_installed(platform: str, src: Path, title_id: str | None) -> tuple[bool, str]:
+def _already_installed(
+    platform: str,
+    src: Path | None,
+    title_id: str | None,
+    sha256: str = "",
+    remote_src: str | None = None,
+) -> tuple[bool, str]:
     """True if this exact file was already installed.
 
     Layer 1: ledger hit on (platform, sha256) with a successful status.
     Layer 2 (Switch): every .nca/.tik/.cert of the container already sits
-    in the emulator's registered dir with identical size (and identical
-    CNMT hash when present) - covers installs done via the emulator GUI.
+    in the emulator's user NAND with identical size - covers installs done
+    via the emulator GUI as well as by this app. Remote containers already on
+    the box are inspected there (no download), local files are parsed here.
     """
-    rec = store.find_by_sha(platform, _sha256_file(src))
-    if rec and rec["status"] in _INSTALLED_STATUSES:
-        return True, f"already installed by this app (#{rec['id']}, {rec['status']})"
-    if platform in SWITCH_TARGETS:
-        target = SWITCH_TARGETS[platform]
-        try:
-            entries = parsers.parse_container(src)
-        except Exception:
-            return False, ""
-        wanted = [e for e in entries if e.name.endswith((".nca", ".tik", ".cert"))]
-        if not wanted:
-            return False, ""
-        for e in wanted:
-            name = Path(e.name).name
-            found = False
-            for cand in {name, name.lower()}:
-                rc, out, _ = ssh(f"stat -c%s '{target}/{cand}' 2>/dev/null")
-                if rc == 0 and out.strip() == str(e.size):
-                    found = True
-                    break
-            if not found:
-                return False, ""
-        cnmt = next((e for e in wanted if e.name.endswith(".cnmt.nca")), None)
-        if cnmt is not None:
-            h = hashlib.sha256()
-            with open(src, "rb") as fh:
-                fh.seek(cnmt.offset)
-                remaining = cnmt.size
-                while remaining > 0:
-                    chunk = fh.read(min(1024 * 1024, remaining))
-                    if not chunk:
-                        break
-                    h.update(chunk)
-                    remaining -= len(chunk)
-            cname = Path(cnmt.name).name
-            for cand in {cname, cname.lower()}:
-                rc, out, _ = ssh(f"sha256sum '{target}/{cand}' 2>/dev/null | cut -d' ' -f1")
-                if rc == 0 and out.strip() == h.hexdigest():
-                    break
-            else:
-                return False, ""
-        return True, "all files already present in the emulator registered dir (identical)"
+    sha = sha256 or (_sha256_file(src) if src is not None else "")
+    if sha:
+        rec = store.find_by_sha(platform, sha)
+        if rec and rec["status"] in _INSTALLED_STATUSES:
+            return True, f"already installed by this app (#{rec['id']}, {rec['status']})"
+    if platform in SWITCH_PLATFORMS:
+        if remote_src:
+            return _switch_check_box(platform, remote_src)
+        if src is not None:
+            return _switch_check_local(platform, src)
     return False, ""
 
 
-def _run_install(platform: str, src: Path, title_id: str | None, game: str | None) -> dict:
-    if platform != "rpcs3" and platform not in SWITCH_TARGETS:
+def _run_install(
+    platform: str,
+    src: Path | None,
+    title_id: str | None,
+    game: str | None,
+    remote_src: str | None = None,
+    sha256: str = "",
+) -> dict:
+    if platform != "rpcs3" and platform not in SWITCH_PLATFORMS:
         raise HTTPException(
             400,
             f"no automated installer for '{platform}' yet "
-            "(supported: rpcs3, switch-eden) - use the emulator GUI for this system",
+            f"(supported: rpcs3, {', '.join(SWITCH_PLATFORMS)}) - use the emulator GUI for this system",
         )
+    sha = sha256 or (_sha256_file(src) if src is not None else "")
     install_id = store.add_install(
         platform=platform,
         title_id=title_id,
         game=game,
-        filename=src.name,
-        sha256=_sha256_file(src),
-        size=src.stat().st_size,
+        filename=(src.name if src is not None else Path(remote_src or "").name),
+        sha256=sha,
+        size=(src.stat().st_size if src is not None else None),
         status="running",
         detail="installation started",
-        staging=str(src),
+        staging=(str(src) if src is not None else remote_src),
     )
     if platform == "rpcs3":
+        if src is None:
+            raise HTTPException(400, "PS3 installs still require a staged file")
         return _install_rpcs3(install_id, src, title_id)
-    if platform in SWITCH_TARGETS:
-        return _install_switch(install_id, src, platform, title_id)
-    raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
+    if platform in SWITCH_PLATFORMS:
+        return _install_switch(install_id, src, platform, title_id, remote_src=remote_src)
+    raise HTTPException(400, f"platform must be rpcs3 or one of {', '.join(SWITCH_PLATFORMS)}")
 
 
 @app.post("/api/install")
 def install(body: InstallIn):
+    if body.platform != "rpcs3" and body.platform not in SWITCH_PLATFORMS:
+        raise HTTPException(
+            400,
+            f"platform must be rpcs3 or one of {', '.join(SWITCH_PLATFORMS)}",
+        )
+    if body.remote_src:
+        remote = body.remote_src.strip()
+        if (
+            body.platform not in SWITCH_PLATFORMS
+            or not remote.startswith(paths.get("userdata").rstrip("/") + "/")
+            or ".." in Path(remote).parts
+            or not remote.lower().endswith((".nsp", ".xci"))
+        ):
+            raise HTTPException(400, "invalid remote_src for Switch install")
+        title_id = body.title_id or parsers.title_id_from_filename(Path(remote).name)
+        installed, reason = _already_installed(body.platform, None, title_id, remote_src=remote)
+        if installed:
+            return {"id": None, "status": "skipped-already-installed", "detail": reason}
+        return _run_install(body.platform, None, title_id, body.game, remote_src=remote)
+    if not body.upload_id:
+        raise HTTPException(400, "provide upload_id or remote_src")
     src = _staging_file(body.upload_id)
     analysis = _analyze(src, src.name)
     title_id = body.title_id or analysis.get("title_id")
-    return _run_install(body.platform, src, title_id, body.game)
+    sha = _sha256_file(src)
+    installed, reason = _already_installed(body.platform, src, title_id, sha256=sha)
+    if installed:
+        src.unlink(missing_ok=True)
+        return {"id": None, "status": "skipped-already-installed", "detail": reason}
+    return _run_install(body.platform, src, title_id, body.game, sha256=sha)
 
 
 # --------------------------------------------------------------- install targets & batch
@@ -1911,15 +2055,17 @@ def install_targets(platform: str):
             seen_keys.add(k)
             deduped.append(t)
         return {"platform": platform, "targets": deduped}
-    if platform in SWITCH_TARGETS:
-        rc, out, _ = ssh(f"ls -1 {ROMPATH()}/switch 2>/dev/null")
+    if platform in SWITCH_PLATFORMS:
+        system = SWITCH_SYSTEM[platform]
+        exts = (".nsp", ".xci") if system == "switch" else (".nsp", ".xci", ".nup", ".nsz", ".xcz")
+        rc, out, _ = ssh(f"ls -1 {_shell_quote(ROMPATH() + '/' + system)} 2>/dev/null")
         targets = []
         if rc == 0:
             for name in out.splitlines():
                 name = name.strip()
                 if not name or name in ("gamelist.xml", "_info.txt", "images", "videos"):
                     continue
-                if not name.lower().endswith((".nsp", ".xci")):
+                if not name.lower().endswith(exts):
                     continue
                 targets.append(
                     {"title_id": parsers.title_id_from_filename(name) or "", "name": name, "source": "rom"}
@@ -1931,13 +2077,14 @@ def install_targets(platform: str):
             {"title_id": parsers.title_id_from_filename(n) or "", "name": n, "source": "rom"} for n in names
         ]
         return {"platform": platform, "targets": targets}
-    raise HTTPException(400, "platform must be rpcs3, switch-eden or switch-ryujinx")
+    raise HTTPException(400, f"platform must be rpcs3 or one of {', '.join(SWITCH_PLATFORMS)}")
 
 
 _BATCH_SPECS = {
     "rpcs3": ("ps3_update", (".pkg", ".rap")),
     "switch-eden": ("switch_update", (".nsp", ".xci")),
     "switch-ryujinx": ("switch_update", (".nsp", ".xci")),
+    "switch2-lichii": ("switch2_update", (".nsp", ".xci")),
     "ps4": ("ps4_update", None),
     "xbox360": ("xbox360_update", None),
     "wiiu": ("wiiu_update", None),
@@ -1959,7 +2106,7 @@ def _batch_folders_present() -> set[str]:
     return set(_BATCH_SPECS)
 
 
-_BATCH_INSTALLABLE = {"rpcs3", "switch-eden", "switch-ryujinx"}
+_BATCH_INSTALLABLE = {"rpcs3"} | set(SWITCH_PLATFORMS)
 _jobs: dict[str, dict] = {}
 
 
@@ -1970,11 +2117,104 @@ def _fetch_smb_to_staging(remote: str) -> tuple[Path, dict]:
     return dest, _analysis_for(dest, Path(remote).name)
 
 
+def _box_path_for_remote(remote: str) -> str | None:
+    """Map an SMB-share path to the same file mounted inside the Batocera box."""
+    share = SHARE_ROMS().strip("/")
+    rel = remote.strip("/")
+    if share and (rel == share or rel.startswith(share + "/")):
+        candidate = UPDATES_ROOT().rstrip("/") + "/" + rel[len(share) :].lstrip("/")
+        rc, out, _ = ssh(f"test -f {_shell_quote(candidate)} && echo YES", timeout=20)
+        if rc == 0 and "YES" in out:
+            return candidate
+    return None
+
+
+def _batch_plan(files: list[dict], platform: str) -> list[dict]:
+    """Annotate files; for Switch updates keep only the newest version per title ID."""
+    annotated = []
+    for f in files:
+        name = Path(f["path"]).name
+        tid = parsers.title_id_from_filename(name) or ""
+        ver = parsers.switch_version_from_filename(name)
+        annotated.append({**f, "title_id": tid, "version": ver})
+    if platform in SWITCH_PLATFORMS:
+        newest: dict[str, int] = {}
+        for f in annotated:
+            tid = f["title_id"]
+            if tid and f["version"] and tid.endswith("800"):
+                newest[tid] = max(newest.get(tid, 0), f["version"])
+        for f in annotated:
+            tid = f["title_id"]
+            if tid.endswith("800") and f["version"] and f["version"] < newest.get(tid, 0):
+                f["superseded_by"] = newest[tid]
+    return annotated
+
+
 def _batch_worker(job_id: str, platform: str, files: list[dict], source: str = "smb") -> None:
     job = _jobs[job_id]
     for f in files:
         job["current"] = f["path"]
         try:
+            if f.get("superseded_by"):
+                job["results"].append(
+                    {
+                        "path": f["path"],
+                        "status": "skipped-superseded",
+                        "detail": f"newer update v{f['superseded_by']} for {f['title_id']} is in this batch",
+                    }
+                )
+                job["done"] += 1
+                continue
+            if platform in SWITCH_PLATFORMS:
+                remote_src = f["path"] if source == "box" else _box_path_for_remote(f["path"])
+                if remote_src:
+                    installed, reason = _already_installed(
+                        platform, None, f["title_id"], remote_src=remote_src
+                    )
+                    if installed:
+                        job["results"].append(
+                            {"path": f["path"], "status": "skipped-already-installed", "detail": reason}
+                        )
+                    else:
+                        result = _run_install(
+                            platform, None, f["title_id"], Path(f["path"]).name, remote_src=remote_src
+                        )
+                        job["results"].append(
+                            {
+                                "path": f["path"],
+                                "status": result.get("status", "done"),
+                                "install_id": result.get("id"),
+                            }
+                        )
+                    job["done"] += 1
+                    continue
+                if source == "box":
+                    upload_id = uuid.uuid4().hex[:16]
+                    src = STAGING_DIR / upload_id / Path(f["path"]).name
+                    ssh_exec.scp_download(conn, f["path"], src, timeout=3600)
+                    analysis = _analysis_for(src, Path(f["path"]).name)
+                else:
+                    src, analysis = _fetch_smb_to_staging(f["path"])
+                sha = analysis.get("sha256", "")
+                installed, reason = _already_installed(platform, src, analysis.get("title_id"), sha256=sha)
+                if installed:
+                    src.unlink(missing_ok=True)
+                    job["results"].append(
+                        {"path": f["path"], "status": "skipped-already-installed", "detail": reason}
+                    )
+                else:
+                    result = _run_install(
+                        platform, src, analysis.get("title_id"), Path(f["path"]).name, sha256=sha
+                    )
+                    job["results"].append(
+                        {
+                            "path": f["path"],
+                            "status": result.get("status", "done"),
+                            "install_id": result.get("id"),
+                        }
+                    )
+                job["done"] += 1
+                continue
             if source == "box":
                 upload_id = uuid.uuid4().hex[:16]
                 src = STAGING_DIR / upload_id / Path(f["path"]).name
@@ -2048,6 +2288,7 @@ def install_batch(body: BatchIn):
         )
     if not files:
         raise HTTPException(400, f"no update/DLC files found under {prefix} on the {body.source}")
+    files = _batch_plan(files, body.platform)
     job_id = uuid.uuid4().hex[:12]
     _jobs[job_id] = {
         "id": job_id,
@@ -2071,6 +2312,26 @@ def install_batch_status(job_id: str):
     if not job:
         raise HTTPException(404, "batch job not found")
     return job
+
+
+@app.get("/api/switch/installed")
+def switch_installed(platform: str):
+    """Update/DLC files in the console folder and whether their NCAs already sit in user NAND."""
+    if platform not in SWITCH_PLATFORMS:
+        raise HTTPException(400, f"platform must be one of {', '.join(SWITCH_PLATFORMS)}")
+    target = _switch_target(platform)
+    folder = UPDATES_ROOT().rstrip("/") + "/" + SWITCH_UPDATE_FOLDER[platform]
+    res = _box_switch_call(["scan", folder, target, "--maxdepth", "2"], timeout=300)
+    for item in res.get("items", []):
+        ver = item.get("display_version") or (f"v{item['version']}" if item.get("version") else "")
+        item["version_display"] = ver
+    if platform == "switch2-lichii":
+        games_dir = ROMPATH().rstrip("/") + "/switch2"
+        try:
+            res["nup_games"] = _box_switch_call(["nup", games_dir], timeout=300).get("games", [])
+        except HTTPException:
+            res["nup_games"] = []
+    return {"platform": platform, **res}
 
 
 def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
@@ -2148,46 +2409,64 @@ def _install_rpcs3(install_id: int, src: Path, title_id: str | None) -> dict:
     return {"id": install_id, "status": status, "detail": detail, "output_tail": combined[-800:]}
 
 
-def _install_switch(install_id: int, src: Path, platform: str, title_id: str | None) -> dict:
-    target = SWITCH_TARGETS[platform]
-    rc, out, err = ssh(f"test -d '{target}' && echo EXISTS || echo MISSING", timeout=30)
-    if "EXISTS" not in out:
-        store.update_install(install_id, status="failed", detail=f"registered directory not found: {target}")
-        raise HTTPException(
-            502,
-            f"emulator not detected on this box (no {target}). "
-            "Instale o addon correspondente no Batocera primeiro.",
-        )
-    entries = parsers.parse_container(src)
-    wanted = [e for e in entries if e.name.endswith((".nca", ".tik", ".cert"))]
-    if not wanted:
-        store.update_install(install_id, status="failed", detail="no .nca/.tik/.cert in container")
-        raise HTTPException(400, "container has no .nca - invalid file for update/DLC?")
-    _, existing_out, _ = ssh(f"ls -1 '{target}' 2>/dev/null", timeout=60)
-    existing = set(existing_out.split())
-    extract_dir = src.parent / "extracted"
-    extract_dir.mkdir(parents=True, exist_ok=True)
-    remote_files = []
+def _install_switch(
+    install_id: int,
+    src: Path | None,
+    platform: str,
+    title_id: str | None,
+    remote_src: str | None = None,
+) -> dict:
+    target = _switch_target(platform)
+    cleanup = ""
+    container = remote_src
     try:
-        for entry in wanted:
-            local = parsers.extract_entry(src, entry, extract_dir / Path(entry.name).name)
-            remote = f"{target}/{Path(entry.name).name}"
-            ssh_exec.scp_upload(conn, local, remote, timeout=1800)
-            remote_files.append({"path": remote, "pre_existing": Path(entry.name).name in existing})
-    except Exception as exc:
-        store.update_install(
-            install_id, status="failed", detail=f"copy to registered failed: {exc}", remote_files=remote_files
+        if not container:
+            if src is None:
+                raise HTTPException(400, "no container to install")
+            remote_dir = IMPORTS().rstrip("/") + "/switch"
+            ssh_or_404(f"mkdir -p {_shell_quote(remote_dir)}", timeout=30)
+            container = f"{remote_dir}/{uuid.uuid4().hex[:12]}-{src.name}"
+            cleanup = container
+            try:
+                ssh_exec.scp_upload(conn, src, container, timeout=7200)
+            except Exception as exc:
+                store.update_install(
+                    install_id, status="failed", detail=f"upload to box failed: {exc}", remote_files=[]
+                )
+                raise HTTPException(502, f"upload to box failed: {exc}")
+        try:
+            res = _box_switch_call(["install", container, target], timeout=7200)
+        except HTTPException as exc:
+            store.update_install(install_id, status="failed", detail=str(exc.detail)[:1500], remote_files=[])
+            raise
+        if res.get("status") == "skipped-already-installed":
+            detail = str(res.get("reason") or "already installed in emulator user NAND")
+            store.update_install(
+                install_id, status="skipped-already-installed", detail=detail, remote_files=[]
+            )
+            if src is not None:
+                src.unlink(missing_ok=True)
+            return {"id": install_id, "status": "skipped-already-installed", "detail": detail, "count": 0}
+        remote_files = res.get("remote_files") or []
+        detail = (
+            f"{res.get('copied_count', len(remote_files))} file(s) copied directly on the box to {target} "
+            f"({res.get('skipped_count', 0)} already present). Verified in the emulator's user NAND; "
+            "open the game to confirm the update/DLC was recognized."
         )
-        raise HTTPException(502, str(exc))
-    detail = (
-        f"{len(remote_files)} file(s) copied to {target} "
-        f"({sum(1 for r in remote_files if r['pre_existing'])} already existed). "
-        "Open the game in the emulator to confirm the update/DLC was recognized."
-    )
-    store.update_install(install_id, status="copied-unverified", detail=detail, remote_files=remote_files)
-    shutil.rmtree(extract_dir, ignore_errors=True)
-    src.unlink(missing_ok=True)
-    return {"id": install_id, "status": "copied-unverified", "detail": detail, "count": len(remote_files)}
+        store.update_install(
+            install_id, status="installed-verified", detail=detail, remote_files=remote_files
+        )
+        if src is not None:
+            src.unlink(missing_ok=True)
+        return {
+            "id": install_id,
+            "status": "installed-verified",
+            "detail": detail,
+            "count": len(remote_files),
+        }
+    finally:
+        if cleanup:
+            ssh(f"rm -f {_shell_quote(cleanup)}", timeout=30)
 
 
 @app.post("/api/installs/{install_id}/rollback")

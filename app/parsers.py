@@ -149,6 +149,92 @@ def title_id_from_filename(filename: str) -> str | None:
     return m.group(1).upper() if m else None
 
 
+def switch_version_from_filename(filename: str) -> int:
+    """Numeric Switch title version from dump names, e.g. `[v1507328]`; 0 when absent."""
+    m = re.search(r"\[v(\d+)\]", filename or "", re.IGNORECASE)
+    return int(m.group(1)) if m else 0
+
+
+def switch_display_version(filename: str) -> str:
+    """Human version from dump names (`[Up v4.0.1]` preferred, else `[v1507328]`)."""
+    name = filename or ""
+    m = re.search(r"\[(?:Up(?:date)?\s+)?v(\d+(?:\.\d+)+)\]", name, re.IGNORECASE)
+    if m:
+        return "v" + m.group(1)
+    m = re.search(r"\[v(\d+)\]", name, re.IGNORECASE)
+    return f"v{m.group(1)}" if m else ""
+
+
+def switch_content_kind(filename: str, path: str = "") -> str:
+    """`dlc` or `update` from filename/path conventions used by Switch dumps."""
+    hay = f"{path}/{filename}".lower()
+    if "/dlc/" in hay or "[dlc]" in hay or "dlc unlocker" in hay:
+        return "dlc"
+    return "update"
+
+
+def nup_packages(path: str | Path) -> list[dict]:
+    """Read package records (base/update/dlc) from a Lichii `.nup` container.
+
+    Read-only and tolerant of unknown/trailing metadata: validates the outer
+    header and TOC magic/count and returns title id, kind, version and
+    human-readable display version/title when present in the package metadata.
+    """
+    path = Path(path)
+    with open(path, "rb") as f:
+        sb = f.read(128)
+        if len(sb) < 0x50 or sb[:4] != b"NUP\x01":
+            raise ValueError("not a NUP container")
+        _hs, _hv, toc_off, toc_size = struct.unpack_from("<HHQQ", sb, 4)
+        _blob, fsize, pcount, flags = struct.unpack_from("<QQII", sb, 0x38)
+        if fsize != path.stat().st_size or flags != 0 or pcount == 0 or toc_size < 32:
+            raise ValueError("invalid NUP header")
+        if toc_off < 128 or toc_off + toc_size > fsize:
+            raise ValueError("invalid NUP TOC offset")
+        f.seek(toc_off)
+        toc = f.read(toc_size)
+    magic, count, _dcount, _fcount, _pool_off, _pool_size, _res = struct.unpack_from("<IIQQQQQ", toc, 0)
+    if magic != 0x01434F54 or count == 0 or count != pcount:
+        raise ValueError("invalid NUP TOC")
+    if len(toc) < 48 + count * 64:
+        raise ValueError("truncated NUP TOC")
+    kinds = {0: "base", 1: "update", 2: "dlc"}
+    out = []
+    with open(path, "rb") as f:
+        for i in range(count):
+            pos = 48 + i * 64
+            tid, _root, _exefs, _romfs, ver, kind, _pf, _a, _b, moff, msize = struct.unpack_from(
+                "<QIIIIBBHIQI", toc, pos
+            )
+            item = {
+                "index": i,
+                "title_id": f"{tid:016X}",
+                "kind": kinds.get(kind, "unknown"),
+                "version": int(ver),
+                "title": "",
+                "display_version": "",
+            }
+            if kind > 2:
+                continue
+            if moff and msize and moff + msize <= fsize:
+                f.seek(moff)
+                meta = f.read(msize)
+                mpos = 0
+                while mpos + 8 <= len(meta):
+                    typ, _r, ln = struct.unpack_from("<HHI", meta, mpos)
+                    mpos += 8
+                    if mpos + ln > len(meta):
+                        break
+                    data = meta[mpos : mpos + ln]
+                    mpos += ln
+                    if typ == 4:
+                        item["display_version"] = data.decode("utf-8", "replace")
+                    elif typ == 5:
+                        item["title"] = data.decode("utf-8", "replace")
+            out.append(item)
+    return out
+
+
 def title_id_from_cnmt(entries: list[ContainerEntry]) -> str | None:
     """CNMT NCA filenames are '<titleid>.cnmt.nca' in decrypted dumps/registered dirs."""
     for e in entries:

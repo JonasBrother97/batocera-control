@@ -662,6 +662,7 @@ en:{
   "upd.install":"Install on selected game","upd.installing":"installing… (don't close this tab)","upd.confirm":"Install {file} ({platform}) on Batocera via SSH? Large files can take minutes.",
   "upd.type":"type: ","upd.detected":"auto-detected title ID: ","upd.notDetected":"title ID not detected — enter it manually above",
   "upd.ncas":"NCAs in container: ","upd.badPkg":"unrecognized PKG header","upd.badContainer":"container: ",
+  "upd.file":"File","upd.status":"Status","upd.installedStatus":"installed","upd.notInstalledStatus":"not installed","upd.nandFiles":"file(s) in user NAND","upd.alreadyInstalled":"Already installed — skipped","upd.directOnBox":"Will be read/installed directly on the box (no download)","upd.nupGames":"Switch 2 NUP games (embedded packages)","upd.nupNoGames":"No .nup games found",
   "smb.title":"2. SMB / NAS share (optional — update/DLC files)","smb.share":"Share name","smb.host":"SMB host/IP (NAS or Batocera)","smb.user":"SMB user (empty = guest)","smb.pass":"SMB password","smb.help":"Used only to fetch update/DLC files over SMB. It can be the Batocera box itself (share \"share\") or a NAS. The app copies the file over SMB and installs it on the Batocera over SSH.","smb.found":"Found update/DLC files","smb.scanFilter":"Filter found files…","smb.scan":"Auto-find",
   "smb.browse":"Browse the share","smb.open":"Open","smb.up":"Up","smb.selected":"Selected file","smb.fetch":"Use this file",
   "smb.status":"{host}/{share} as {user} — reachable","smb.statusDown":"{host}/{share} — NOT reachable","smb.noneFound":"no update/DLC files found on the share — browse manually below","smb.sources":"Update/DLC folders on this share","smb.folder":"folder","smb.folderNoFetch":"Folder-based packages (PS4/Wii U/PSP) can't be fetched yet — there is no installer for them in the app yet.",
@@ -714,6 +715,7 @@ pt:{
   "upd.install":"Instalar no jogo selecionado","upd.installing":"instalando… (não feche a aba)","upd.confirm":"Instalar {file} ({platform}) no Batocera via SSH? Arquivos grandes podem levar minutos.",
   "upd.type":"tipo: ","upd.detected":"title ID detectado: ","upd.notDetected":"title ID não detectado — informe manualmente acima",
   "upd.ncas":".nca no container: ","upd.badPkg":"cabeçalho PKG não reconhecido","upd.badContainer":"container: ",
+  "upd.file":"Arquivo","upd.status":"Status","upd.installedStatus":"instalado","upd.notInstalledStatus":"não instalado","upd.nandFiles":"arquivo(s) no NAND do usuário","upd.alreadyInstalled":"Já instalado — pulado","upd.directOnBox":"Vai ser lido/instalado direto na caixa (sem download)","upd.nupGames":"Jogos .nup do Switch 2 (pacotes embutidos)","upd.nupNoGames":"Nenhum jogo .nup encontrado",
   "smb.title":"2. Compartilhamento SMB / NAS (opcional — arquivos de update/DLC)","smb.share":"Nome do share","smb.host":"Host/IP do SMB (NAS ou Batocera)","smb.user":"Usuário SMB (vazio = guest)","smb.pass":"Senha SMB","smb.help":"Usado só para buscar arquivos de update/DLC via SMB. Pode ser o próprio Batocera (share \"share\") ou um NAS. O app copia o arquivo pelo SMB e instala no Batocera via SSH.","smb.found":"Arquivos de update/DLC encontrados","smb.scanFilter":"Filtrar arquivos encontrados…","smb.scan":"Buscar automático",
   "smb.browse":"Navegar no share","smb.open":"Abrir","smb.up":"Subir","smb.selected":"Arquivo selecionado","smb.fetch":"Usar este arquivo",
   "smb.status":"{host}/{share} como {user} — acessível","smb.statusDown":"{host}/{share} — NÃO acessível","smb.noneFound":"nenhum arquivo de update/DLC encontrado no share — navegue manualmente abaixo","smb.sources":"Pastas de update/DLC neste share","smb.folder":"pasta","smb.folderNoFetch":"Pacotes em pasta (PS4/Wii U/PSP) ainda não podem ser buscados — não há instalador pra eles na app ainda.",
@@ -786,7 +788,7 @@ function recalcBatchLabel(){
   bb.textContent=t(key);}
 function refreshBatchBtn(){
   recalcBatchLabel();
-  const inst=['rpcs3','switch-eden'].includes($('#upPlatform').value);
+  const inst=['rpcs3','switch-eden','switch-ryujinx','switch2-lichii'].includes($('#upPlatform').value);
   $('#btnBatch').disabled=!(connected&&inst);
 }
 async function checkConn(){
@@ -1211,7 +1213,7 @@ function syncPsnAvailability(){
 document.querySelectorAll('input[name="upSource"]').forEach(r=>r.onchange=applySourcePanels);
 $('#upPlatform').onchange=e=>{
   const v=e.target.value;
-  const ACCEPT={rpcs3:'.pkg,.rap','switch-eden':'.nsp,.xci',ps4:'.zip',xbox360:'.zip,.7z',wiiu:'.zip',psvita:'.zip,.vpk','3ds':'.cia',psp:'.zip'};
+  const ACCEPT={rpcs3:'.pkg,.rap','switch-eden':'.nsp,.xci','switch-ryujinx':'.nsp,.xci','switch2-lichii':'.nsp,.xci',ps4:'.zip',xbox360:'.zip,.7z',wiiu:'.zip',psvita:'.zip,.vpk','3ds':'.cia',psp:'.zip'};
   $('#upFile').accept=ACCEPT[v]||'';
   // Reset everything tied to the previous platform/file.
   $('#upTarget').value='';
@@ -1235,7 +1237,8 @@ $('#upPlatform').onchange=e=>{
 // target game dropdown + batch install-all
 const PLATFORMS=[
   {v:'rpcs3',sys:'ps3',label:'PS3 — RPCS3',folder:'roms/ps3_update'},
-  {v:'switch-eden',sys:'switch',label:'Switch — Eden',folder:'roms/switch_update'},
+  {v:'switch-eden',sys:'switch',label:'Switch 1 — Eden',folder:'roms/switch_update'},
+  {v:'switch2-lichii',sys:'switch2',label:'Switch 2 — Lichii',folder:'roms/switch2_update'},
   {v:'ps4',sys:'ps4',label:'PS4 — shadPS4',folder:'roms/ps4_update'},
   {v:'xbox360',sys:'xbox360',label:'Xbox 360 — Xenia',folder:'roms/xbox360_update'},
   {v:'wiiu',sys:'wiiu',label:'Wii U — Cemu',folder:'roms/wiiu_update'},
@@ -1256,10 +1259,46 @@ async function loadPlatforms(){
   const hint=$('#updFolderHint');
   if(hint)hint.innerHTML=`${esc(t('upd.folderHint'))} <b>${esc(platformFolder(sel.value))}/update</b> · dlc: <b>${esc(platformFolder(sel.value))}/dlc</b>`;
   loadTargets();
+  loadInstalledTitles();
 }
 async function loadInstalledTitles(){
   const box=$('#updInstalledList'); if(!box)return;
   const platform=$('#upPlatform').value;
+  if(['switch-eden','switch-ryujinx','switch2-lichii'].includes(platform)){
+    box.textContent=t('common.loading');
+    try{
+      const r=await api('/api/switch/installed?platform='+encodeURIComponent(platform));
+      const items=r.items||[];
+      let html=`<div class="dim">NAND: <span class="mono">${esc(r.target||'—')}</span> · ${r.nand?r.nand.count:0} ${esc(t('upd.nandFiles'))} · ${fmtSize((r.nand&&r.nand.bytes)||0)}</div>`;
+      if(items.length){
+        html+='<table><tr><th>'+esc(t('upd.file'))+'</th><th>Title ID</th><th>'+esc(t('upd.status'))+'</th></tr>'+items.map(x=>{
+          const st=x.error?`<span class="status-bad">${esc(x.error)}</span>`
+            :x.installed?`<span class="status-ok">${esc(t('upd.installedStatus'))}</span>`
+            :`<span class="status-bad">${esc(t('upd.notInstalledStatus'))} (${x.present}/${x.total})</span>`;
+          const ver=x.version_display?` <span class="dim">${esc(x.version_display)}</span>`:'';
+          return `<tr><td class="mono">${esc(x.name)}${ver}</td><td>${esc(x.title_id||'—')}</td><td>${st}</td></tr>`;
+        }).join('')+'</table>';
+      }else{
+        html+='<div class="dim">'+esc(t('upd.noInstalled'))+'</div>';
+      }
+      if(platform==='switch2-lichii'){
+        const games=r.nup_games||[];
+        html+='<h3 style="margin-top:10px">'+esc(t('upd.nupGames'))+'</h3>';
+        if(!games.length){html+='<div class="dim">'+esc(t('upd.nupNoGames'))+'</div>';}
+        else{
+          html+='<table>'+games.map(g=>{
+            const pk=(g.packages||[]).map(p=>{
+              const ver=p.display_version||(p.version?'v'+p.version:'');
+              return `${esc(p.kind)}${ver?' '+esc(ver):''}${p.title?' · '+esc(p.title):''}`;
+            }).join('<br>');
+            return `<tr><td class="mono">${esc(g.name)}</td><td>${pk||esc(g.error||'—')}</td></tr>`;
+          }).join('')+'</table>';
+        }
+      }
+      box.innerHTML=html;
+    }catch(e){box.textContent=e.message;}
+    return;
+  }
   if(platform!=='rpcs3'){box.textContent='—';return;}
   box.textContent=t('common.loading');
   try{
@@ -1335,11 +1374,12 @@ $('#btnBatch').onclick=async()=>{
         $('#batchStatus').textContent=t('upd.batchRunning',{done:j.done,total:j.total,current:j.current||''});
         if(j.state==='done'){
           clearInterval(batchTimer);batchTimer=null;refreshBatchBtn();
-          const skipped=j.results.filter(x=>x.status==='skipped-already-installed').length;
-          const ok=j.results.filter(x=>x.status!=='failed'&&x.status!=='skipped-already-installed').length;
+          const skipped=j.results.filter(x=>String(x.status||'').startsWith('skipped')).length;
+          const ok=j.results.filter(x=>x.status!=='failed'&&!String(x.status||'').startsWith('skipped')).length;
           const fail=j.results.length-ok-skipped;
           toast(t('upd.batchDone',{ok,skip:skipped,fail}),fail?'err':'ok');
           $('#batchStatus').textContent=t('upd.batchDone',{ok,skip:skipped,fail});
+          loadInstalledTitles();
         }
       }catch(e){clearInterval(batchTimer);batchTimer=null;refreshBatchBtn();toast(e.message,'err');}
     };
@@ -1433,8 +1473,9 @@ function showAnalysis(r){
     ${r.nca_count!=null?`<br>${esc(t('upd.ncas'))}${r.nca_count} (${esc((r.sample||[]).slice(0,3).join(', '))}…)`:''}
     ${r.container_error?`<br><span class="status-bad">${esc(t('upd.badContainer'))}${esc(r.container_error)}</span>`:''}
     ${r.is_pkg===false?`<br><span class="status-bad">${esc(t('upd.badPkg'))}</span>`:''}
-    ${r.source?`<br><span class="dim">SMB: ${esc(r.source.path||'')}</span>`:''}
-    <br><span class="dim">sha256 ${esc((r.sha256||'').slice(0,16))}…</span></div>`;
+    ${r.source?`<br><span class="dim">${r.source.type==='box'?'Box':'SMB'}: ${esc(r.source.path||'')}</span>`:''}
+    ${r.sha256?`<br><span class="dim">sha256 ${esc(r.sha256.slice(0,16))}…</span>`:''}
+    ${r.remote_src?`<br><span class="dim">${esc(t('upd.directOnBox'))}</span>`:''}</div>`;
   $('#btnInstall').disabled=!connected;
   updPhase='idle';updMsg='';
   const g=$('#selGameInfo');if(g&&updSelGame)g.textContent=updSelGame.name+(updSelGame.title?' · '+updSelGame.title:'');
@@ -1542,15 +1583,17 @@ function doUpload(file){
 }
 $('#btnInstall').onclick=async()=>{
   if(!currentUpload)return;
-  const body={upload_id:currentUpload.upload_id,platform:$('#upPlatform').value,
+  const body={upload_id:currentUpload.upload_id||undefined,remote_src:currentUpload.remote_src||undefined,platform:$('#upPlatform').value,
     title_id:(updSelGame&&updSelGame.title)||(currentUpload&&currentUpload.title_id)||undefined,game:(updSelGame&&updSelGame.name)||undefined};
   if(!await confirmDlg(t('upd.install'),t('upd.confirm',{file:currentUpload.filename,platform:body.platform})))return;
   const btn=$('#btnInstall');btn.disabled=true;$('#upStatus').textContent=t('upd.installing');
   updPhase='installing';updMsg=t('upd.installing');refreshUpdStatus();
   try{const r=await api('/api/install',{method:'POST',body:JSON.stringify(body)});
-    toast('Install #'+r.id+': '+r.status+' — '+r.detail,'ok');
+    const skipped=r.status==='skipped-already-installed';
+    toast(skipped?(t('upd.alreadyInstalled')+': '+r.detail):('Install #'+r.id+': '+r.status+' — '+r.detail),skipped?'info':'ok');
     $('#upStatus').textContent='';currentUpload=null;$('#btnInstall').disabled=true;$('#upAnalysis').innerHTML='';
-    updPhase='done';updMsg='#'+r.id+' · '+r.status;refreshUpdStatus();
+    updPhase='done';updMsg=(skipped?t('upd.alreadyInstalled'):'#'+r.id)+' · '+r.status;refreshUpdStatus();
+    loadInstalledTitles();
   }catch(e){toast(e.message,'err');updPhase='error';updMsg=e.message;refreshUpdStatus();$('#upStatus').textContent='';btn.disabled=false;}
 };
 

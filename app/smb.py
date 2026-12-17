@@ -8,6 +8,8 @@ system `smbclient` binary; passwords go through a temporary authfile
 Layout discovered on the user's share:
   roms/switch_update/update/*.nsp
   roms/switch_update/dlc/*.nsp
+  roms/switch2_update/update/*.nsp
+  roms/switch2_update/dlc/*.nsp
 PS3 packages (.pkg/.rap) are expected under similar update folders.
 """
 
@@ -29,6 +31,7 @@ FETCH_EXTS = UPDATE_EXTS + (".cia", ".vpk", ".zip")
 # emulator config trees are large and are not update/DLC sources).
 _SKIP_PATHS = {
     "roms/switch",
+    "roms/switch2",
     "system",
     "bios",
     "saves",
@@ -117,6 +120,7 @@ UPDATE_SOURCES = [
     {"system": "ps4", "prefix": "roms/ps4_update", "exts": None},
     {"system": "xbox360", "prefix": "roms/xbox360_update", "exts": None},
     {"system": "switch", "prefix": "roms/switch_update", "exts": (".nsp", ".xci")},
+    {"system": "switch2", "prefix": "roms/switch2_update", "exts": (".nsp", ".xci")},
     {"system": "wiiu", "prefix": "roms/wiiu_update", "exts": None},
     {"system": "psvita", "prefix": "roms/psvita_update", "exts": (".zip", ".vpk")},
     {"system": "3ds", "prefix": "roms/3ds_update", "exts": (".cia",)},

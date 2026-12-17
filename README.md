@@ -123,13 +123,23 @@ templates cascade, so changing `userdata` moves everything below it:
 - **PS3 (RPCS3)**: `.pkg`/`.rap` are installed with `rpcs3 --installpkg` in
   headless mode, using the same home EmulationStation uses for firmware, then
   verified by the title directory.
-- **Switch (Eden)**: `.nsp`/`.xci` are unpacked and their `.nca`/`.tik` copied
-  into the emulator's `registered` folder.
+- **Switch (Eden/Ryujinx) and Switch 2 (Lichii)**: `.nsp`/`.xci` update/DLC
+  containers are unpacked by a helper running **on the box** directly into the
+  emulator's **user NAND** (`nand/user/Contents/registered`, never the system
+  NAND/firmware folder). Files already on the box (or on its SMB mount) are
+  read and installed in place — no download to the app and no re-upload over
+  SCP. Uploads/SMB-only files are sent once and extracted locally on the box.
 - **PS3 title updates from Sony**: search by title ID (Rusty-PSN style), with
   SHA-1 verification and a one-click "download for every PS3 game"; files land
   in `roms/ps3_update/update`.
-- **Already installed is skipped**: the batch compares the file hash and, for
-  Switch, the files already in the emulator before copying.
+- **Already installed is skipped**: single installs and batches check the
+  ledger, then every `.nca`/`.tik`/`.cert` of the container against the
+  emulator user NAND (recursively, so GUI installs into `000000XX/` folders
+  are seen too). Batch installs keep only the newest update version per title
+  ID and report older files as skipped. The Updates/DLC screen lists each file
+  in `roms/switch_update` / `roms/switch2_update` as installed or with the
+  missing file count, and for Switch 2 also shows the packages embedded in
+  each `.nup` game (base/update/DLC and display version).
 
 Installed titles and their real names (read from `PARAM.SFO`) are listed next to
 the install actions.
@@ -167,8 +177,10 @@ publishes `docker.io/jonasbrother97/batocera-control` on `v*` tags (semver).
 
 ## Known limits
 
-- Automated installers exist for RPCS3 and Switch (Eden); the other consoles
-  are discoverable but install from the emulator's own UI.
+- Automated installers exist for RPCS3, Switch (Eden/Ryujinx user NAND) and
+  Switch 2 (Lichii user NAND, `.nsp`/`.xci` updates/DLC; `.nup` games are
+  inspected read-only, updates are not rewritten into the `.nup` container);
+  the other consoles are discoverable but install from the emulator's own UI.
 - PS3 title updates come from Sony; **DLC** is not served there and must be
   provided as a file.
 - RPCS3 needs firmware installed on the box before games run.

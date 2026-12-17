@@ -36,6 +36,11 @@ DEFAULT_PATHS: dict[str, str] = {
     "rpcs3": "{configs}/rpcs3",
     "eden": "{configs}/eden",
     "ryujinx": "{configs}/Ryujinx",
+    "lichii_data": "{system}/.local/share/lichii",
+    # user NAND: where updates/DLC are installed (not nand/system, which is firmware/tickets)
+    "eden_user_nand": "{eden}/nand/user/Contents/registered",
+    "ryujinx_user_nand": "{ryujinx}/bis/user/Contents/registered",
+    "lichii_user_nand": "{lichii_data}/nand/user/Contents/registered",
     "rpcs3_dev_hdd0_fallback": "{saves}/ps3/rpcs3/dev_hdd0",
     # where update/DLC files are expected (relative to roms by default)
     "updates_root": "{roms}",
