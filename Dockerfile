@@ -30,7 +30,7 @@ RUN apk add --no-cache \
     openssh-keygen=10.6_p2-r0 \
     python3=3.14.11-r0 \
     readline=8.3.3-r1 \
-    sqlite-libs=3.54.1-r0 \
+    sqlite-libs=3.54.1-r1 \
     xz-libs=5.8.5-r0
 WORKDIR /app
 COPY --from=builder /opt/site-packages /opt/site-packages
